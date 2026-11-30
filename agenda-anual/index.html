@@ -1,31 +1,1429 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <title>Agenda Anual IASD</title>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <!-- ===== v1.25 – PONTE GITHUB → APPS SCRIPT (Opção B) =====
+       Esta mesma página roda em dois lugares:
+       - no Apps Script (link /exec): o google.script.run do Google já existe e este bloco não faz nada;
+       - no GitHub Pages (link que o pessoal instala): este bloco cria um google.script.run que chama o
+         Codigo.gs por fetch, SEM enviar a conta Google do celular. Isso evita o erro do Google
+         "Não foi possível abrir o arquivo" para quem tem mais de uma conta Google conectada.
+       Aberta direto do computador (arquivo local), a página continua no modo demonstração. -->
+  <script>
+    (function () {
+      var API = "https://script.google.com/macros/s/AKfycbxdI6Zqlg-Nez02kWm2B8DjlYTlW6m6X2zYLqaK-OtFXEiYSR_pt0Akouv21fJQbcP6/exec";
+      var naoNoGitHub = !/\.github\.io$/i.test(location.hostname) && !/[?&]api=1\b/.test(location.search);
+      if ((typeof google !== "undefined" && google.script) || naoNoGitHub) return;
+      window.APP_NO_GITHUB = true;
+
+      function chamarApi(fn, args) {
+        return fetch(API, {
+          method: "POST", credentials: "omit", redirect: "follow", cache: "no-store",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },   // pedido "simples": sem preflight de CORS
+          body: JSON.stringify({ fn: fn, args: args })
+        }).then(function (r) {
+          if (!r.ok) throw new Error("Falha de conexão com a planilha (" + r.status + "). Verifique a internet e tente de novo.");
+          return r.json();
+        }).then(function (j) {
+          if (!j || !j.ok) throw new Error((j && j.erro) || "Erro no servidor.");
+          return j.dados;
+        });
+      }
+      // google.script.run.withSuccessHandler(ok).withFailureHandler(falha).funcao(args...)
+      function runner(ok, falha, obj) {
+        return new Proxy({}, { get: function (_, nome) {
+          if (nome === "withSuccessHandler") return function (f) { return runner(f, falha, obj); };
+          if (nome === "withFailureHandler") return function (f) { return runner(ok, f, obj); };
+          if (nome === "withUserObject") return function (o) { return runner(ok, falha, o); };
+          return function () {
+            var args = Array.prototype.slice.call(arguments);
+            chamarApi(String(nome), args).then(
+              function (d) { if (ok) ok(d, obj); },
+              function (e) { if (falha) falha(e, obj); else console.error(e); });
+          };
+        } });
+      }
+      window.google = window.google || {};
+      google.script = {
+        run: runner(null, null, undefined),
+        url: { getLocation: function (cb) {
+          var p = {}, ps = {};
+          new URLSearchParams(location.search).forEach(function (v, k) { if (!(k in p)) p[k] = v; (ps[k] = ps[k] || []).push(v); });
+          cb({ parameter: p, parameters: ps, hash: location.hash.replace(/^#/, "") });
+        } }
+        // google.script.history não é criado: o app usa o history do navegador (pushState/popstate)
+      };
+
+      // Instalação no celular (só faz sentido no GitHub)
+      document.write('<link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-title" content="Agenda Anual"><meta name="mobile-web-app-capable" content="yes">');
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-
-  <!-- Ícone e nome na tela inicial (iPhone) -->
-  <link rel="apple-touch-icon" href="https://i.postimg.cc/8k2tST2y/igreja.png">
-  <meta name="apple-mobile-web-app-title" content="Agenda Anual">
+  <meta name="theme-color" content="#1e40af">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-
-  <!-- Ícone e nome na tela inicial (Android) -->
-  <link rel="icon" href="https://i.postimg.cc/8k2tST2y/igreja.png">
-  <link rel="manifest" href="manifest.json">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#1E40AF">
-
+  <meta name="apple-mobile-web-app-title" content="Agenda IASD JE">
+  <title>Agenda Anual IASD</title>
+  <!-- Ícone do app. No Apps Script o que vale é o setFaviconUrl() do doGet (Codigo.gs). -->
+  <link rel="icon" type="image/png" href="https://i.postimg.cc/8k2tST2y/igreja.png">
+  <link rel="apple-touch-icon" href="https://i.postimg.cc/8k2tST2y/igreja.png">
+  <script src="https://cdn.tailwindcss.com/3.4.5"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    html, body { margin: 0; height: 100%; background: #ffffff; overflow: hidden; }
-    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    :root { --azul:#1e40af; --azul-esc:#1e3a8a; }
+    body { font-family:'Inter',system-ui,sans-serif; background:#f1f5f9; -webkit-tap-highlight-color:transparent; }
+    .view { display:none; }
+    .view.ativa { display:block; animation:fade .18s ease; }
+    @keyframes fade { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+    .card { background:#fff; border:1px solid #e2e8f0; border-radius:16px; }
+    .inp { width:100%; border:1px solid #cbd5e1; border-radius:10px; padding:10px 12px; background:#f8fafc; font-size:15px; outline:none; }
+    .inp:focus { border-color:#3b82f6; background:#fff; box-shadow:0 0 0 3px #dbeafe; }
+    .lbl { display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:6px; text-transform:uppercase; letter-spacing:.02em; }
+    .lbl .req { color:#dc2626; }
+    .chip { font-size:10px; line-height:1; padding:3px 4px; border-radius:4px; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; margin-top:2px; }
+    .scroll-x { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    .tbl th { background:#eff6ff; color:#1e3a8a; font-size:11px; text-transform:uppercase; text-align:left; padding:8px 10px; white-space:nowrap; }
+    .tbl td { padding:8px 10px; border-top:1px solid #e2e8f0; font-size:13px; vertical-align:top; }
+    .nav-btn.ativo { color:#1d4ed8; }
+    .nav-btn.ativo .nav-ico { background:#dbeafe; }
+    .safe-b { padding-bottom:env(safe-area-inset-bottom); }
+    #drawer.aberto { transform:translateX(0); }
+    #drawerBg.aberto { opacity:1; pointer-events:auto; }
   </style>
 </head>
-<body>
-  <!-- ▼▼ COLE AQUI o link do Web App (Implantar > Gerenciar implantações > URL, termina em /exec) ▼▼ -->
-  <iframe src="https://script.google.com/macros/s/AKfycbxdI6Zqlg-Nez02kWm2B8DjlYTlW6m6X2zYLqaK-OtFXEiYSR_pt0Akouv21fJQbcP6/exec"
-          allow="clipboard-write; fullscreen"
-          title="Agenda Anual IASD"></iframe>
+<body class="text-slate-800">
+
+<!-- ============ HEADER ============ -->
+<header class="sticky top-0 z-30 bg-blue-800 text-white shadow">
+  <div class="max-w-3xl mx-auto flex items-center gap-3 px-4 h-16">
+    <button id="btnMenu" onclick="abrirDrawer()" class="w-9 h-9 rounded-lg hover:bg-white/10"><i class="fa-solid fa-bars"></i></button>
+    <button id="btnVoltar" onclick="voltar()" class="w-9 h-9 rounded-lg hover:bg-white/10 hidden"><i class="fa-solid fa-arrow-left"></i></button>
+    <div class="w-10 h-10 rounded-xl bg-[#1E40AF] flex items-center justify-center p-1"><img src="https://i.postimg.cc/8k2tST2y/igreja.png" alt="" class="w-full h-full object-contain"></div>
+    <div class="flex-1 min-w-0">
+      <div id="tituloTela" class="font-bold leading-tight truncate">Agenda Anual</div>
+      <div class="text-xs text-blue-200 truncate">Gestão de Agendas</div>
+    </div>
+    <button onclick="recarregar()" title="Atualizar" class="w-9 h-9 rounded-lg hover:bg-white/10"><i class="fa-solid fa-rotate-right"></i></button>
+  </div>
+</header>
+
+<!-- ============ DRAWER ============ -->
+<div id="drawerBg" onclick="fecharDrawer()" class="fixed inset-0 bg-black/40 z-40 opacity-0 pointer-events-none transition-opacity"></div>
+<aside id="drawer" class="fixed top-0 left-0 bottom-0 w-72 bg-white z-50 -translate-x-full transition-transform flex flex-col shadow-xl">
+  <div class="bg-blue-800 text-white p-5 flex items-center gap-3">
+    <div class="w-12 h-12 rounded-xl bg-[#1E40AF] flex items-center justify-center p-1"><img src="https://i.postimg.cc/8k2tST2y/igreja.png" alt="" class="w-full h-full object-contain"></div>
+    <div><div class="font-bold leading-tight">Agenda Anual</div><div class="text-sm text-blue-200">IASD Jd. Emília</div></div>
+  </div>
+  <nav class="flex-1 py-2 text-sm">
+    <a id="linkManual" href="https://drive.google.com/file/d/1gPJRIkhl5PrqYsIz7-Hug6IIUWDHEzL4/view?usp=drive_link" target="_blank" rel="noopener" onclick="fecharDrawer()" class="w-full flex items-center gap-4 px-5 py-3 hover:bg-slate-50"><i class="fa-solid fa-book-open w-5 text-blue-700"></i>Manual do app <i class="fa-solid fa-up-right-from-square text-[10px] text-slate-400 ml-auto"></i></a>
+    <button onclick="irPara('lixeira')" class="w-full flex items-center gap-4 px-5 py-3 hover:bg-slate-50"><i class="fa-regular fa-trash-can w-5 text-slate-500"></i>Agendas na Lixeira <span id="badgeLixeira" class="ml-auto text-xs bg-slate-200 rounded-full px-2 py-0.5">0</span></button>
+    <button onclick="irPara('conflitos')" class="w-full flex items-center gap-4 px-5 py-3 hover:bg-slate-50"><i class="fa-solid fa-triangle-exclamation w-5 text-slate-500"></i>Validar Conflitos <span id="badgeConflitos" class="ml-auto text-xs bg-red-100 text-red-700 rounded-full px-2 py-0.5">0</span></button>
+    <button onclick="sincronizar()" class="w-full flex items-center gap-4 px-5 py-3 hover:bg-slate-50 text-left"><i class="fa-solid fa-arrows-rotate w-5 text-slate-500"></i>Sincronizar com Google Calendar</button>
+    <hr class="my-2">
+    <button onclick="abrirModal('modalInstalar')" class="w-full flex items-center gap-4 px-5 py-3 hover:bg-slate-50"><i class="fa-solid fa-mobile-screen w-5 text-slate-500"></i>Instalar no celular</button>
+    <button onclick="compartilhar()" class="w-full flex items-center gap-4 px-5 py-3 hover:bg-slate-50"><i class="fa-solid fa-share-nodes w-5 text-slate-500"></i>Compartilhar link</button>
+    <button onclick="abrirModal('modalSobre')" class="w-full flex items-center gap-4 px-5 py-3 hover:bg-slate-50"><i class="fa-solid fa-circle-info w-5 text-slate-500"></i>Sobre</button>
+  </nav>
+  <!-- rodapé: nome e versão do app (igual ao Agenda Fácil; versão vem da aba CONFIG_APP) -->
+  <div class="border-t p-4 text-xs text-slate-500">
+    <div class="font-semibold text-slate-700">Agenda Anual IASD</div>
+    <div>Versão <span id="versaoApp">1.5.0</span></div>
+  </div>
+</aside>
+
+<main class="max-w-3xl mx-auto px-4 pt-4 pb-28">
+
+  <!-- ============ INÍCIO ============ -->
+  <section id="v-inicio" class="view ativa">
+    <div class="mb-3 px-1">
+      <h2 class="font-bold text-slate-800 text-base flex items-center"><i class="fa-solid fa-house text-blue-600 mr-2"></i>Início</h2>
+      <p class="text-xs text-slate-500">Atalhos do app e as próximas agendas da igreja.</p>
+    </div>
+    <div class="grid grid-cols-3 gap-3">
+      <button onclick="novoEvento()" class="card p-4 text-left hover:shadow-md transition">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center mb-3"><i class="fa-solid fa-calendar-plus"></i></div>
+        <div class="font-bold text-sm">Nova Agenda</div>
+        <div class="text-xs text-slate-500 mt-1 hidden sm:block">Cadastrar evento ou programação.</div>
+      </button>
+      <button onclick="irPara('eventos')" class="card p-4 text-left hover:shadow-md transition">
+        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center mb-3"><i class="fa-solid fa-pen-to-square"></i></div>
+        <div class="font-bold text-sm">Editar Agendas</div>
+        <div class="text-xs text-slate-500 mt-1 hidden sm:block">Filtrar, ver, editar ou excluir.</div>
+      </button>
+      <button onclick="irPara('relatorio')" class="card p-4 text-left hover:shadow-md transition">
+        <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3"><i class="fa-solid fa-chart-pie"></i></div>
+        <div class="font-bold text-sm">Dashboard</div>
+        <div class="text-xs text-slate-500 mt-1 hidden sm:block">Panorama geral e pendências.</div>
+      </button>
+    </div>
+
+    <div class="card mt-4">
+      <div class="flex items-center justify-between px-4 py-3 border-b">
+        <div class="font-bold"><i class="fa-regular fa-clock text-blue-700 mr-2"></i>Próximas agendas</div>
+        <button onclick="irPara('eventos')" class="text-xs font-semibold text-blue-700">Ver todas</button>
+      </div>
+      <div id="listaProximas" class="divide-y"></div>
+    </div>
+  </section>
+
+  <!-- ============ EVENTOS (lista) ============ -->
+  <section id="v-eventos" class="view">
+    <div class="mb-3 px-1">
+      <h2 class="font-bold text-slate-800 text-base flex items-center"><i class="fa-solid fa-list-ul text-blue-600 mr-2"></i>Eventos</h2>
+      <p class="text-xs text-slate-500">Busque e filtre as agendas da igreja para ver, editar ou excluir.</p>
+    </div>
+    <div class="card p-3 space-y-2">
+      <div class="relative">
+        <i class="fa-solid fa-magnifying-glass absolute left-3 top-3.5 text-slate-400 text-sm"></i>
+        <input id="fBusca" oninput="renderEventos()" class="inp pl-9" placeholder="Buscar projeto, líder ou descrição...">
+      </div>
+      <div class="flex gap-2">
+        <select id="fDepto" onchange="renderEventos()" class="inp py-2 text-sm"><option value="">Todos os departamentos</option></select>
+        <select id="fMes" onchange="renderEventos()" class="inp py-2 text-sm w-40"></select>
+      </div>
+      <div class="flex gap-2 overflow-x-auto text-xs font-semibold" id="fChips">
+        <button data-f="futuros" class="fchip px-3 py-1.5 rounded-full bg-blue-700 text-white whitespace-nowrap">Próximos</button>
+        <button data-f="todos" class="fchip px-3 py-1.5 rounded-full bg-slate-100 whitespace-nowrap">Todos</button>
+        <button data-f="conflito" class="fchip px-3 py-1.5 rounded-full bg-slate-100 whitespace-nowrap">Com conflito</button>
+        <button data-f="sync" class="fchip px-3 py-1.5 rounded-full bg-slate-100 whitespace-nowrap">Pendente sincronizar</button>
+      </div>
+    </div>
+    <div class="text-xs text-slate-500 my-3 px-1" id="contEventos"></div>
+    <div id="listaEventos" class="space-y-3"></div>
+  </section>
+
+  <!-- ============ DETALHE ============ -->
+  <section id="v-detalhe" class="view"><div id="detalheConteudo"></div></section>
+
+  <!-- ============ FORM ============ -->
+  <section id="v-form" class="view">
+    <form id="formEvento" onsubmit="salvarEvento(event)" class="card p-5 space-y-4">
+      <div class="flex items-center gap-2 pb-3 border-b">
+        <i class="fa-solid fa-circle-plus text-blue-700"></i>
+        <div><div class="font-bold" id="formTitulo">Nova Agenda</div><div class="text-xs text-slate-500">Campos com <span class="text-red-600">*</span> são obrigatórios.</div></div>
+      </div>
+      <input type="hidden" id="eId">
+      <div><label class="lbl">Nome completo do líder <span class="req">*</span></label><input id="eLider" class="inp" required></div>
+      <div><label class="lbl">Departamento <span class="req">*</span></label><select id="eDepto" class="inp" required></select></div>
+      <div><label class="lbl">Nome do projeto <span class="req">*</span></label><input id="eProjeto" class="inp" required></div>
+      <div><label class="lbl">Descrição do projeto</label><textarea id="eDescricao" rows="3" class="inp"></textarea></div>
+      <div>
+        <label class="lbl">Data da realização do projeto <span class="req">*</span></label>
+        <input id="eData" type="date" class="inp" required onchange="checarConflitoForm()">
+        <div id="avisoConflito" class="hidden mt-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs p-3"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="lbl">Horário início <span class="req">*</span></label><input id="eInicio" type="time" class="inp" required></div>
+        <div><label class="lbl">Horário fim</label><input id="eFim" type="time" class="inp"></div>
+      </div>
+      <div>
+        <label class="lbl">Custo do projeto <span class="req">*</span></label>
+        <div class="relative"><span class="absolute left-3 top-2.5 text-slate-500 text-sm">R$</span><input id="eCusto" inputmode="decimal" class="inp pl-10" placeholder="0,00" required oninput="mascaraMoeda(this)"></div>
+      </div>
+      <div><label class="lbl">O que você gostaria de apoio da igreja?</label><textarea id="eApoio" rows="2" class="inp"></textarea></div>
+      <div>
+        <label class="lbl">Banner (imagem)</label>
+        <label class="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl p-4 cursor-pointer bg-slate-50 hover:bg-blue-50">
+          <img id="ePreview" class="hidden max-h-40 rounded-lg">
+          <span id="eBannerTxt" class="text-sm text-slate-500"><i class="fa-solid fa-camera mr-1"></i> Tirar foto ou escolher imagem</span>
+          <input id="eBanner" type="file" accept="image/*" class="hidden" onchange="previewBanner(this)">
+        </label>
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button type="button" onclick="voltar()" class="flex-1 py-3 rounded-xl border font-semibold">Cancelar</button>
+        <button type="submit" class="flex-1 py-3 rounded-xl bg-blue-700 text-white font-semibold"><i class="fa-solid fa-check mr-1"></i> Salvar</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ============ CALENDÁRIO ============ -->
+  <section id="v-calendario" class="view">
+    <div class="mb-3 px-1">
+      <h2 class="font-bold text-slate-800 text-base flex items-center"><i class="fa-solid fa-calendar-check text-blue-600 mr-2"></i>Calendário Anual</h2>
+      <p class="text-xs text-slate-500">Agendas da igreja por dia, semana ou mês, com sincronização no Google Calendar.</p>
+    </div>
+    <div class="card overflow-hidden">
+      <!-- v1.6: no celular os botões ficam compactos (só ícone) e, se ainda faltar espaço, descem para a linha de baixo -->
+      <div class="flex flex-wrap items-center gap-2 px-3 pt-3">
+        <div class="inline-flex bg-slate-100 rounded-xl p-1 text-xs font-semibold shrink-0" id="calModos">
+          <button data-modo="dia" class="cmodo px-2 sm:px-3 py-1.5 rounded-lg">Dia</button>
+          <button data-modo="semana" class="cmodo px-2 sm:px-3 py-1.5 rounded-lg">Semana</button>
+          <button data-modo="mes" class="cmodo px-2 sm:px-3 py-1.5 rounded-lg">Mês</button>
+        </div>
+        <div class="ml-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button onclick="abrirModalPdfCal(diaSel)" title="Baixar calendário em PDF" aria-label="Baixar calendário em PDF" class="whitespace-nowrap text-xs font-semibold border border-red-200 text-red-600 rounded-lg px-2.5 sm:px-3 py-1.5 hover:bg-red-50"><i class="fa-solid fa-file-pdf"></i><span class="hidden sm:inline ml-1">PDF</span></button>
+        <button onclick="irHoje()" class="whitespace-nowrap text-xs font-semibold border rounded-lg px-2.5 sm:px-3 py-1.5 hover:bg-slate-50">Hoje</button>
+        <button onclick="sincronizar()" title="Sincronizar com o Google Calendar" aria-label="Sincronizar com o Google Calendar" class="whitespace-nowrap text-xs font-semibold rounded-lg px-2.5 sm:px-3 py-1.5 bg-blue-700 text-white hover:bg-blue-800">
+          <i class="fa-solid fa-arrows-rotate"></i><span class="hidden sm:inline ml-1">Sincronizar</span>
+          <span id="badgeSyncCal" class="ml-1 bg-white/25 rounded-full px-1.5 hidden"></span>
+        </button>
+        </div>
+      </div>
+      <div class="mx-3 mt-3 rounded-xl border border-blue-100 bg-blue-50/50 p-3 space-y-2">
+        <div class="flex items-center gap-2 text-xs font-bold text-blue-900 uppercase">
+          <i class="fa-solid fa-filter"></i>Filtros
+          <span id="calFiltroQtd" class="hidden normal-case font-semibold bg-blue-700 text-white rounded-full px-2 py-0.5"></span>
+          <button onclick="limparFiltrosCal()" class="ml-auto normal-case font-semibold text-blue-700 hover:underline">Limpar</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <select id="cfDepto" onchange="renderCalendario()" class="inp py-2 text-sm"><option value="">Todos os departamentos</option></select>
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-sm"></i>
+            <input id="cfBusca" oninput="renderCalendario()" class="inp py-2 pl-9 text-sm" placeholder="Projeto, descrição, líder...">
+          </div>
+        </div>
+        <div class="flex items-center gap-4 text-sm flex-wrap">
+          <span class="text-xs font-semibold text-slate-600">Mostrar conflitos?</span>
+          <label class="flex items-center gap-1.5"><input type="radio" name="cfConflito" value="sim" onchange="renderCalendario()" class="accent-blue-700"> Sim</label>
+          <label class="flex items-center gap-1.5"><input type="radio" name="cfConflito" value="nao" onchange="renderCalendario()" class="accent-blue-700"> Não</label>
+          <label class="flex items-center gap-1.5"><input type="radio" name="cfConflito" value="ambos" checked onchange="renderCalendario()" class="accent-blue-700"> Ambos</label>
+        </div>
+      </div>
+      <div class="flex items-center justify-between px-3 py-2 border-b">
+        <button onclick="navegarCal(-1)" class="w-9 h-9 rounded-lg hover:bg-slate-100"><i class="fa-solid fa-chevron-left"></i></button>
+        <div class="font-bold text-center" id="calTitulo"></div>
+        <button onclick="navegarCal(1)" class="w-9 h-9 rounded-lg hover:bg-slate-100"><i class="fa-solid fa-chevron-right"></i></button>
+      </div>
+      <div id="calMes">
+        <div class="grid grid-cols-7 text-center text-[11px] font-semibold text-slate-500 bg-slate-50 border-b">
+          <div class="py-2">dom</div><div class="py-2">seg</div><div class="py-2">ter</div><div class="py-2">qua</div><div class="py-2">qui</div><div class="py-2">sex</div><div class="py-2">sáb</div>
+        </div>
+        <div id="calGrid" class="grid grid-cols-7"></div>
+      </div>
+      <div id="calSemana" class="hidden divide-y"></div>
+    </div>
+    <div class="mt-4" id="calDiaBloco">
+      <div class="font-bold mb-2 px-1" id="calDiaTitulo"></div>
+      <div id="calDiaLista" class="space-y-3"></div>
+    </div>
+  </section>
+
+  <!-- ============ RELATÓRIO ============ -->
+  <section id="v-relatorio" class="view">
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+      <div class="mr-auto px-1">
+        <h2 class="font-bold text-slate-800 text-base flex items-center"><i class="fa-solid fa-chart-pie text-blue-600 mr-2"></i>Dashboard</h2>
+        <p class="text-xs text-slate-500">Panorama das agendas: totais, conflitos, custos e pendências.</p>
+      </div>
+      <div class="flex gap-2 w-full sm:w-auto">
+        <select id="rDepto" onchange="renderRelatorio()" class="inp py-2 text-sm sm:w-56"><option value="">Todos os departamentos</option></select>
+        <select id="rMes" onchange="renderRelatorio()" class="inp py-2 text-sm w-36"></select>
+        <select id="rAno" onchange="renderRelatorio()" class="inp py-2 w-24 text-sm"></select>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div class="card p-4"><div class="text-xs text-slate-500">Total de eventos</div><div class="text-3xl font-extrabold text-blue-800" id="kTotal">0</div></div>
+      <div class="card p-4"><div class="text-xs text-slate-500">Conflitos pendentes</div><div class="text-3xl font-extrabold text-red-600" id="kConf">0</div></div>
+      <div class="card p-4"><div class="text-xs text-slate-500">Custo previsto</div><div class="text-xl font-extrabold text-emerald-700" id="kCusto">R$ 0</div></div>
+      <div class="card p-4"><div class="text-xs text-slate-500">Pendentes no Calendar</div><div class="text-3xl font-extrabold text-amber-600" id="kSync">0</div></div>
+    </div>
+    <div class="card p-4 mt-3">
+      <div class="font-bold mb-3">Eventos por mês</div>
+      <div id="gMes" class="flex items-end gap-1.5 h-48"></div>
+      <div id="gMesLegenda" class="flex flex-wrap gap-x-3 gap-y-1.5 mt-4 pt-3 border-t text-[11px]"></div>
+    </div>
+    <div class="card p-4 mt-3">
+      <div class="font-bold mb-3">Eventos por departamento</div>
+      <div id="gDepto" class="space-y-2"></div>
+    </div>
+  </section>
+
+  <!-- ============ LIXEIRA ============ -->
+  <section id="v-lixeira" class="view">
+    <div class="card">
+      <div class="px-4 py-3 border-b flex items-center gap-2">
+        <i class="fa-regular fa-trash-can text-blue-700"></i>
+        <div class="flex-1"><div class="font-bold">Agendas na Lixeira</div><div class="text-xs text-slate-500">Somente visualização. Restaurar devolve a agenda e recria no Google Calendar.</div></div>
+      </div>
+      <div class="p-3"><input id="fLixeira" oninput="renderLixeira()" class="inp text-sm" placeholder="Buscar na lixeira..."></div>
+      <div class="scroll-x">
+        <table class="tbl w-full min-w-[340px]">
+          <thead><tr><th>Data</th><th>Projeto / Justificativa</th><th class="text-center">Ação</th></tr></thead>
+          <tbody id="tbLixeira"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CONFLITOS ============ -->
+  <section id="v-conflitos" class="view">
+    <div class="card">
+      <div class="px-4 py-3 border-b flex items-center gap-2">
+        <i class="fa-solid fa-triangle-exclamation text-red-600"></i>
+        <div class="flex-1"><div class="font-bold">Validar Conflitos</div><div class="text-xs text-slate-500">Agendas na mesma data, agrupadas por dia. Marque "Ignorar = Sim" para aceitar o conflito.</div></div>
+      </div>
+      <div class="p-3 flex flex-wrap gap-3 text-sm items-center">
+        <label class="flex items-center gap-2"><input type="checkbox" id="cFuturos" checked onchange="renderConflitos()"> Somente datas futuras</label>
+        <label class="flex items-center gap-2"><input type="checkbox" id="cResolvidos" onchange="renderConflitos()"> Mostrar já resolvidos</label>
+        <span class="ml-auto text-xs text-slate-500" id="cResumo"></span>
+      </div>
+      <div class="scroll-x">
+        <table class="tbl w-full">
+          <thead><tr><th class="hidden sm:table-cell">Horário</th><th>Projeto / Departamento / Líder</th><th class="text-center">Ignorar?<span class="sm:hidden"> / Ações</span></th><th class="text-center hidden sm:table-cell">Ações</th></tr></thead>
+          <tbody id="tbConflitos"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ BOTÃO FLUTUANTE ============ -->
+<button id="fab" onclick="novoEvento()" class="fixed right-5 bottom-24 z-20 w-14 h-14 rounded-full bg-blue-700 text-white shadow-lg text-xl hover:bg-blue-800"><i class="fa-solid fa-plus"></i></button>
+
+<!-- ============ BOTTOM NAV ============ -->
+<nav class="fixed bottom-0 inset-x-0 z-30 bg-white border-t safe-b">
+  <div class="max-w-3xl mx-auto grid grid-cols-4 text-[11px] font-semibold text-slate-500">
+    <button data-nav="inicio" onclick="irPara('inicio')" class="nav-btn ativo py-2 flex flex-col items-center gap-0.5"><span class="nav-ico w-12 h-7 rounded-full flex items-center justify-center"><i class="fa-solid fa-house"></i></span>Início</button>
+    <button data-nav="eventos" onclick="irPara('eventos')" class="nav-btn py-2 flex flex-col items-center gap-0.5"><span class="nav-ico w-12 h-7 rounded-full flex items-center justify-center"><i class="fa-solid fa-list"></i></span>Eventos</button>
+    <button data-nav="calendario" onclick="irPara('calendario')" class="nav-btn py-2 flex flex-col items-center gap-0.5"><span class="nav-ico w-12 h-7 rounded-full flex items-center justify-center"><i class="fa-regular fa-calendar"></i></span>Calendário</button>
+    <button data-nav="relatorio" onclick="irPara('relatorio')" class="nav-btn py-2 flex flex-col items-center gap-0.5"><span class="nav-ico w-12 h-7 rounded-full flex items-center justify-center"><i class="fa-solid fa-chart-pie"></i></span>Relatório</button>
+  </div>
+</nav>
+
+  <!-- MODAL: BAIXAR CALENDÁRIO EM PDF -->
+  <div id="modal-pdfcal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this)fecharModalPdfCal()">
+    <div class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 space-y-4 text-sm shadow-xl">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-red-50 text-red-600 flex items-center justify-center"><i class="fa-solid fa-file-pdf"></i></div>
+        <div class="flex-1"><div class="font-bold text-base">Baixar calendário em PDF</div><div class="text-xs text-slate-500">Escolha o período. Os filtros da tela (departamento e busca) são aplicados.</div></div>
+        <button type="button" onclick="fecharModalPdfCal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="space-y-2">
+        <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50">
+          <input type="radio" name="pdfcal-periodo" value="mes" checked onchange="atualizarCamposPdfCal()" class="accent-blue-700">
+          <div class="flex-1"><div class="font-semibold">Um mês</div><div class="text-xs text-slate-500">O mês escolhido, com calendário e lista.</div></div>
+        </label>
+        <label class="flex items-center gap-3 border rounded-xl p-3 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50">
+          <input type="radio" name="pdfcal-periodo" value="ano" onchange="atualizarCamposPdfCal()" class="accent-blue-700">
+          <div class="flex-1"><div class="font-semibold">Ano completo de <span id="pdfcal-ano-txt"></span></div><div class="text-xs text-slate-500">Os 12 meses do ano que está no calendário, uma página por mês.</div></div>
+        </label>
+      </div>
+      <div id="pdfcal-campos" class="grid grid-cols-2 gap-3">
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">Mês</label><select id="pdfcal-mes" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm"></select></div>
+        <div><label class="block text-xs font-bold text-slate-600 mb-1">Ano</label><select id="pdfcal-ano" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-sm"></select></div>
+      </div>
+      <p class="text-[11px] text-slate-500"><i class="fa-solid fa-circle-info mr-1"></i>Na janela que abrir, escolha <b>Salvar como PDF</b> (ou a impressora).</p>
+      <div class="flex gap-3">
+        <button type="button" onclick="fecharModalPdfCal()" class="flex-1 py-3 rounded-xl border font-semibold">Cancelar</button>
+        <button type="button" onclick="confirmarPdfCal()" class="flex-1 py-3 rounded-xl bg-red-600 text-white font-semibold"><i class="fa-solid fa-file-arrow-down mr-1"></i> Gerar PDF</button>
+      </div>
+    </div>
+  </div>
+
+<!-- ============ MODAIS ============ -->
+<div id="modalExcluir" class="modal hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 space-y-4">
+    <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-full bg-red-50 text-red-600 flex items-center justify-center"><i class="fa-regular fa-trash-can"></i></div><div><div class="font-bold">Excluir agenda</div><div class="text-xs text-slate-500" id="exNome"></div></div></div>
+    <p class="text-sm text-slate-600">A agenda vai para a Lixeira e o evento é removido do Google Calendar. Ela pode ser restaurada depois.</p>
+    <div><label class="lbl">Responsável pela exclusão <span class="req">*</span></label><input id="exResp" class="inp"></div>
+    <div><label class="lbl">Justificativa <span class="req">*</span></label><textarea id="exJust" rows="3" class="inp"></textarea></div>
+    <div class="flex gap-3"><button onclick="fecharModal('modalExcluir')" class="flex-1 py-3 rounded-xl border font-semibold">Cancelar</button><button onclick="confirmarExclusao()" class="flex-1 py-3 rounded-xl bg-red-600 text-white font-semibold">Excluir</button></div>
+  </div>
+</div>
+
+<div id="modalRestaurar" class="modal hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 space-y-4">
+    <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center"><i class="fa-solid fa-trash-arrow-up"></i></div><div><div class="font-bold">Restaurar agenda</div><div class="text-xs text-slate-500" id="rsNome"></div></div></div>
+    <div class="rounded-lg bg-slate-50 p-3 text-sm"><div class="text-xs font-bold text-slate-500 uppercase mb-1">Motivo da exclusão</div><div id="rsJust"></div></div>
+    <div id="rsConflito" class="hidden rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs p-3"></div>
+    <div class="flex gap-3"><button onclick="fecharModal('modalRestaurar')" class="flex-1 py-3 rounded-xl border font-semibold">Cancelar</button><button onclick="confirmarRestauracao()" class="flex-1 py-3 rounded-xl bg-emerald-600 text-white font-semibold">Restaurar</button></div>
+  </div>
+</div>
+
+<div id="modalInstalar" class="modal hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 space-y-4 text-sm">
+    <div class="font-bold text-base"><i class="fa-solid fa-mobile-screen text-blue-700 mr-2"></i>Instalar na tela inicial</div>
+    <div><div class="font-semibold mb-1"><i class="fa-brands fa-android text-emerald-600 mr-1"></i>Android (Chrome)</div><ol class="list-decimal pl-5 text-slate-600 space-y-0.5"><li>Abra o link no Chrome.</li><li>Toque em <b>⋮</b> no canto superior.</li><li>Escolha <b>Adicionar à tela inicial</b>.</li></ol></div>
+    <div><div class="font-semibold mb-1"><i class="fa-brands fa-apple mr-1"></i>iPhone (Safari)</div><ol class="list-decimal pl-5 text-slate-600 space-y-0.5"><li>Abra o link no Safari.</li><li>Toque em <b>Compartilhar</b> <i class="fa-solid fa-arrow-up-from-bracket"></i>.</li><li>Escolha <b>Adicionar à Tela de Início</b>.</li></ol></div>
+    <button onclick="fecharModal('modalInstalar')" class="w-full py-3 rounded-xl bg-blue-700 text-white font-semibold">Entendi</button>
+  </div>
+</div>
+
+<div id="modalSync" class="modal hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 space-y-3 text-sm">
+    <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center"><i class="fa-brands fa-google"></i></div><div><div class="font-bold text-base">Sincronização concluída</div><div class="text-xs text-slate-500">Calendar agenda.iasdje@gmail.com</div></div></div>
+    <div id="syncResumo" class="divide-y"></div>
+    <button onclick="fecharModal('modalSync')" class="w-full py-3 rounded-xl bg-blue-700 text-white font-semibold">Fechar</button>
+  </div>
+</div>
+
+<div id="modalSobre"class="modal hidden fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <div class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 space-y-3 text-sm">
+    <div class="font-bold text-base">Agenda Anual · IASD Jd. Emília</div>
+    <p class="text-slate-600">Cadastro das programações da igreja, sincronizado com o Google Calendar <b>agenda.iasdje@gmail.com</b>, com validação de conflitos de data.</p>
+    <p class="text-xs text-slate-400">Versão <span id="versaoSobre">1.5.0</span></p>
+    <button onclick="fecharModal('modalSobre')" class="w-full py-3 rounded-xl border font-semibold">Fechar</button>
+  </div>
+</div>
+
+<div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-24 z-[60] hidden bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg"></div>
+<!-- v1.6: indicador de gravação em segundo plano (o app continua livre para usar) -->
+<div id="gravStatus" class="fixed left-1/2 -translate-x-1/2 bottom-40 z-[60] hidden w-max max-w-[90vw] bg-white text-slate-700 border border-slate-200 px-3.5 py-2 rounded-full text-xs font-semibold shadow-lg flex items-center gap-2">
+  <i class="fa-solid fa-rotate fa-spin text-blue-600"></i><span id="gravStatusMsg">Salvando na planilha...</span>
+</div>
+<div id="loading" class="fixed inset-0 z-[70] hidden bg-white/60 flex items-center justify-center"><i class="fa-solid fa-circle-notch fa-spin text-3xl text-blue-700"></i></div>
+
+<script>
+/* =====================================================================
+   CONFIGURAÇÃO
+   ===================================================================== */
+/* Os departamentos vêm da própria planilha (valores distintos da coluna DEPARTAMENTO).
+   Cada um recebe uma cor da paleta, na ordem alfabética. */
+const PALETA = ['#2563eb','#16a34a','#db2777','#ea580c','#7c3aed','#0891b2','#b91c1c','#ca8a04','#0f766e','#c026d3',
+                '#65a30d','#1d4ed8','#9333ea','#0369a1','#a16207','#059669','#be123c','#4f46e5','#475569','#15803d'];
+let DEPARTAMENTOS = [];
+let CORES = {};
+const MESES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const DIAS_SEM = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
+
+/* =====================================================================
+   CAMADA DE DADOS
+   Publicado no Apps Script: usa google.script.run (funções do Codigo.gs).
+   Aberto direto no navegador (sem Apps Script): usa dados fictícios, só para testar o visual.
+   ===================================================================== */
+const MODO_LOCAL = typeof google === 'undefined' || !google.script || !google.script.run;
+let DB = [];   // dados fictícios (só no modo local)
+
+function gerarMock() {
+  const lideres = ['Luciano Barbosa','Marcos Silva','Ana Paula Souza','Rebeca Lima','Pr. Daniel Rocha','Júlia Mendes','Carlos Henrique','Priscila Alves'];
+  const projetos = [
+    ['Clube de Desbravadores','Reunião do Clube'],['Diáconos','Escala de recepção'],['Ministério da Música','Ensaio do coral'],
+    ['Pastor Distrital','Visita pastoral'],['Comunicação','Live do culto'],['Secretaria','Reunião de comissão'],
+    ['Ministério Pessoal','Pequenos grupos'],['Ministério Jovem','Sábado jovem'],['MCA/MDA/FAM','Escola de Pais'],
+    ['Diaconisas','Santa Ceia'],['Escola Sabatina','Treinamento de professores'],['Ministério da Criança','Culto infantil']
+  ];
+  const linhas = []; let id = 1;
+  const add = (data, i, extra={}) => {
+    const [depto, proj] = projetos[i % projetos.length];
+    linhas.push(Object.assign({
+      id: 'AG' + String(id++).padStart(4,'0'),
+      carimbo: '2026-10-' + String(1 + (id % 27)).padStart(2,'0') + ' 10:15:00',
+      lider: lideres[i % lideres.length], departamento: depto, projeto: proj,
+      data, inicio: ['09:00','15:00','19:30','08:00'][i % 4], fim: ['11:00','17:30','21:00','12:00'][i % 4],
+      custo: [0, 150, 320.5, 0, 1200][i % 5], apoio: i % 3 === 0 ? 'Divulgação no boletim e som' : '',
+      descricao: 'Local: Igreja local. Programação do calendário oficial realizada na igreja local.',
+      temConflito: 'Não', banner: '', statusSync: i % 7 === 0 ? 'Pendente' : 'Sincronizado',
+      ignorarConflito: 'Não', calendarId: i % 7 === 0 ? '' : 'evt_' + id, justificativa: '', responsavelExclusao: ''
+    }, extra));
+  };
+  // novembro/dezembro 2026 e alguns de 2027
+  const datas = ['2026-11-01','2026-11-07','2026-11-07','2026-11-07','2026-11-08','2026-11-11','2026-11-14','2026-11-14','2026-11-15',
+    '2026-11-15','2026-11-21','2026-11-21','2026-11-28','2026-11-29','2026-11-27','2026-12-05','2026-12-05','2026-12-12','2026-12-13',
+    '2026-12-19','2026-12-19','2026-12-19','2026-12-24','2026-12-31','2027-01-09','2027-01-16','2027-02-06','2027-03-20','2027-03-20',
+    '2027-05-08','2027-12-18','2026-10-03','2026-10-10','2026-10-10','2026-09-19'];
+  datas.forEach((d, i) => add(d, i));
+  linhas[2].ignorarConflito = 'Sim';
+  // lixeira
+  add('2026-11-22', 3, { justificativa:'Evento cancelado pela comissão.', responsavelExclusao:'Marcos Silva', statusSync:'Excluído', calendarId:'' });
+  add('2026-12-06', 6, { justificativa:'Cadastrado em duplicidade.', responsavelExclusao:'Ana Paula Souza', statusSync:'Excluído', calendarId:'' });
+  add('2027-01-23', 9, { justificativa:'Data transferida para fevereiro.', responsavelExclusao:'Pr. Daniel Rocha', statusSync:'Excluído', calendarId:'' });
+  return linhas;
+}
+
+/* Chama uma função do Codigo.gs e devolve uma Promise */
+function chamar(fn, ...args){
+  return new Promise((ok, erro) => google.script.run.withSuccessHandler(ok).withFailureHandler(erro)[fn](...args));
+}
+
+const apiReal = {
+  listar:      ()               => chamar('obterDados'),
+  salvar:      (ev)             => chamar('salvarAgenda', ev),
+  excluir:     (id, resp, just) => chamar('excluirAgenda', id, resp, just),
+  restaurar:   (id)             => chamar('restaurarAgenda', id),
+  ignorar:     (id, v)          => chamar('definirIgnorarConflito', id, v),
+  ignorarVarios: (lista)        => chamar('definirIgnorarConflitos', lista),
+  sincronizar: ()               => chamar('sincronizarAgendas')
+};
+
+/* Simulação local (mesmo formato de resposta do Codigo.gs) */
+const apiLocal = {
+  listar:       ()        => Promise.resolve({ agendas: JSON.parse(JSON.stringify(DB)), departamentos: [...new Set(DB.map(e => e.departamento))].sort(), usuario: 'modo local (dados fictícios)' }),
+  salvar:       (ev)      => { const i = DB.findIndex(x => x.id === ev.id);
+                               if (i >= 0) DB[i] = Object.assign(DB[i], ev, { statusSync:'Pendente' });
+                               else DB.push(Object.assign({ id:'AG'+String(DB.length+1).padStart(4,'0'), carimbo:new Date().toISOString(), statusSync:'Pendente', ignorarConflito:'Não', justificativa:'', responsavelExclusao:'' }, ev));
+                               return Promise.resolve({ ok:true, mensagem: ev.id ? 'Agenda atualizada (simulação).' : 'Agenda criada (simulação).' }); },
+  excluir:      (id, resp, just) => { const e = DB.find(x => x.id === id); Object.assign(e, { responsavelExclusao:resp, justificativa:just, statusSync:'Excluído', calendarId:'' }); return Promise.resolve({ ok:true }); },
+  restaurar:    (id)      => { const e = DB.find(x => x.id === id); Object.assign(e, { responsavelExclusao:'', justificativa:'', statusSync:'Pendente' }); return Promise.resolve({ ok:true, mensagem:'Agenda restaurada (simulação).' }); },
+  ignorar:      (id, v)   => { DB.find(x => x.id === id).ignorarConflito = v; return Promise.resolve({ ok:true }); },
+  // simula ~1,5 s de gravação na planilha, para testar a fila
+  ignorarVarios: (lista)  => new Promise(ok => setTimeout(() => { lista.forEach(x => { DB.find(e => e.id === x.id).ignorarConflito = x.valor; }); ok({ ok:true, gravados: lista.length }); }, 1500)),
+  sincronizar:  ()        => {
+    const r = { criados:0, atualizados:0, vinculados:0, semAlteracao:0, removidos:0, erros:[] };
+    DB.forEach((e, i) => {
+      if (e.justificativa) { if (e.calendarId) { e.calendarId = ''; r.removidos++; } return; }
+      if (e.calendarId && e.statusSync === 'Sincronizado') { r.semAlteracao++; return; }
+      if (e.calendarId) r.atualizados++;
+      else if (i % 2 === 0) { e.calendarId = 'evt_existente_' + e.id; r.vinculados++; }
+      else { e.calendarId = 'evt_novo_' + e.id; r.criados++; }
+      e.statusSync = 'Sincronizado';
+    });
+    return new Promise(ok => setTimeout(() => ok(r), 600));
+  }
+};
+
+const api = MODO_LOCAL ? apiLocal : apiReal;
+
+/* =====================================================================
+   ESTADO + UTILITÁRIOS
+   ===================================================================== */
+let EVENTOS = [];           // somente ativos
+let LIXEIRA = [];
+let historico = ['inicio'];
+let filtroChip = 'futuros';
+let calModo = 'mes';        // 'dia' | 'semana' | 'mes'
+let diaSel = hojeISO();     // dia de referência para os 3 modos
+let idAcao = null;
+
+function hojeISO(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function parseISO(s){ const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); }
+function fmtData(s){ if(!s) return ''; const [y,m,d] = s.split('-'); return `${d}/${m}/${y}`; }
+function fmtDataLonga(s){ const d = parseISO(s); const t = `${DIAS_SEM[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`; return t[0].toUpperCase() + t.slice(1); }
+function fmtMoeda(v){ return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+function cor(dep){ return CORES[dep] || '#64748b'; }
+function msgErro(err){ return (err && err.message) ? err.message.replace(/^Exception:\s*/, '') : String(err); }
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg, tipo){ const t = document.getElementById('toast'); t.innerHTML = (tipo==='erro'?'<i class="fa-solid fa-circle-exclamation text-red-400 mr-2"></i>':'<i class="fa-solid fa-circle-check text-emerald-400 mr-2"></i>')+esc(msg); t.classList.remove('hidden'); clearTimeout(t._t); t._t = setTimeout(()=>t.classList.add('hidden'), 2600); }
+function loading(on){ document.getElementById('loading').classList.toggle('hidden', !on); }
+
+/* Regra de conflito: 2+ agendas ativas na mesma data.
+   Pendente = em conflito e IGNORAR CONFLITO? diferente de "Sim". */
+// v1.7: o itinerário do pastor (departamento "Pastor Distrital") é só informativo e não entra na regra de conflito
+const ehItinerarioPastor = e => String(e.departamento || '').trim() === 'Pastor Distrital';
+function calcularConflitos(){
+  const porData = {};
+  EVENTOS.forEach(e => { if (!ehItinerarioPastor(e)) (porData[e.data] = porData[e.data] || []).push(e); });
+  EVENTOS.forEach(e => e.temConflito = (!ehItinerarioPastor(e) && porData[e.data].length > 1) ? 'Sim' : 'Não');
+  return porData;
+}
+const conflitoPendente = e => e.temConflito === 'Sim' && e.ignorarConflito !== 'Sim';
+
+/* =====================================================================
+   NAVEGAÇÃO
+   ===================================================================== */
+const TITULOS = { inicio:'Agenda Anual IASD', eventos:'Eventos', detalhe:'Detalhes do Evento', form:'Agenda', calendario:'Calendário', relatorio:'Relatório', lixeira:'Agendas na Lixeira', conflitos:'Validar Conflitos' };
+const RAIZ = ['inicio','eventos','calendario','relatorio'];
+
+function irPara(v, empilhar = true){
+  fecharDrawer();
+  document.querySelectorAll('.view').forEach(s => s.classList.remove('ativa'));
+  document.getElementById('v-'+v).classList.add('ativa');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('ativo', b.dataset.nav === v));
+  // O topo mostra sempre o nome do app; o nome da tela fica no título dentro da própria tela
+  const raiz = RAIZ.includes(v);
+  document.getElementById('btnMenu').classList.toggle('hidden', !raiz);
+  document.getElementById('btnVoltar').classList.toggle('hidden', raiz);
+  document.getElementById('fab').classList.toggle('hidden', !['inicio','eventos','calendario'].includes(v));
+  if (raiz) historico = [v]; else if (empilhar) historico.push(v);
+  window.scrollTo(0,0);
+  ({ eventos:renderEventos, calendario:renderCalendario, relatorio:renderRelatorio, lixeira:renderLixeira, conflitos:renderConflitos, inicio:renderInicio })[v]?.();
+}
+function voltar(){ historico.pop(); irPara(historico[historico.length-1] || 'inicio', false); }
+/* Depois de salvar/excluir: volta para a tela de lista de onde o usuário veio (ex.: Validar Conflitos). */
+function voltarParaLista(){
+  while (historico.length && ['form','detalhe'].includes(historico[historico.length-1])) historico.pop();
+  if (!historico.length || historico[historico.length-1] === 'inicio') historico = ['eventos'];
+}
+function abrirDrawer(){ drawer.classList.add('aberto'); drawerBg.classList.add('aberto'); }
+function fecharDrawer(){ drawer.classList.remove('aberto'); drawerBg.classList.remove('aberto'); }
+function abrirModal(id){ fecharDrawer(); document.getElementById(id).classList.remove('hidden'); }
+function fecharModal(id){ document.getElementById(id).classList.add('hidden'); }
+
+/* =====================================================================
+   CARGA
+   ===================================================================== */
+async function recarregar(silencioso){
+  if (!silencioso) loading(true);
+  try {
+    const r = await api.listar();
+    const linhas = r.agendas || [];
+    const semData = linhas.filter(e => !e.justificativa && !e.data);
+    EVENTOS = linhas.filter(e => !e.justificativa && e.data).sort((a,b) => (a.data+a.inicio).localeCompare(b.data+b.inicio));
+    // toques em "Ignorar" ainda na fila (não gravados) continuam valendo na tela
+    if (typeof FILA_IGNORAR !== 'undefined') Object.keys(FILA_IGNORAR).forEach(id => { const e = EVENTOS.find(x => x.id === id); if (e) e.ignorarConflito = FILA_IGNORAR[id].valor; });
+    LIXEIRA = linhas.filter(e =>  e.justificativa).sort((a,b) => (b.data||'').localeCompare(a.data||''));
+    montarDepartamentos(r.departamentos || []);
+    if (r.urlApp) URL_APP = r.urlApp;
+    // link do manual e versão vêm da aba CONFIG_APP da planilha (manutenção sem mexer no código)
+    if (r.configApp) {
+      if (r.configApp.manualUrl) linkManual.href = r.configApp.manualUrl;
+      if (r.configApp.versao) { versaoApp.textContent = r.configApp.versao; versaoSobre.textContent = r.configApp.versao; }
+    }
+    calcularConflitos();
+    atualizarBadges();
+    const atual = historico[historico.length-1];
+    if (silencioso) {
+      // v1.6: conferência depois de gravar: só redesenha a tela atual (sem pular para o topo nem sair do formulário)
+      ({ eventos:renderEventos, calendario:renderCalendario, relatorio:renderRelatorio, lixeira:renderLixeira, conflitos:renderConflitos, inicio:renderInicio })[atual]?.();
+    } else if (atual === 'detalhe' || atual === 'form') irPara('inicio'); else irPara(atual, false);
+    if (semData.length) toast(`${semData.length} agenda(s) sem data válida na planilha não aparecem no app.`, 'erro');
+  } catch(err){ toast('Erro ao carregar: ' + msgErro(err), 'erro'); }
+  loading(false);
+}
+function atualizarBadges(){
+  const pend = EVENTOS.filter(conflitoPendente).length;
+  badgeConflitos.textContent = pend;
+  badgeLixeira.textContent = LIXEIRA.length;
+}
+
+/* =====================================================================
+   COMPONENTE: CARD DE EVENTO
+   ===================================================================== */
+function cardEvento(e){
+  const d = parseISO(e.data);
+  return `<button onclick="abrirDetalhe('${e.id}')" class="card w-full text-left flex overflow-hidden hover:shadow-md transition">
+    <div class="w-1.5" style="background:${cor(e.departamento)}"></div>
+    <div class="w-16 flex flex-col items-center justify-center bg-slate-50 border-r py-3">
+      <div class="text-[10px] uppercase text-slate-500">${MESES[d.getMonth()].slice(0,3)}</div>
+      <div class="text-2xl font-extrabold leading-none">${d.getDate()}</div>
+      <div class="text-[10px] text-slate-500">${DIAS_SEM[d.getDay()].slice(0,3)}</div>
+    </div>
+    <div class="flex-1 min-w-0 p-3">
+      <div class="text-[11px] font-bold uppercase" style="color:${cor(e.departamento)}">${esc(e.departamento)}</div>
+      <div class="font-bold truncate">${esc(e.projeto)}</div>
+      <div class="text-xs text-slate-500 truncate"><i class="fa-regular fa-user mr-1"></i>${esc(e.lider)} · <i class="fa-regular fa-clock mx-1"></i>${e.inicio}${e.fim?' – '+e.fim:''}</div>
+      <div class="flex gap-1.5 mt-1.5 flex-wrap">
+        ${conflitoPendente(e) ? '<span class="text-[10px] font-semibold bg-red-50 text-red-700 rounded px-1.5 py-0.5"><i class="fa-solid fa-triangle-exclamation"></i> Conflito</span>' : ''}
+        ${e.temConflito==='Sim' && e.ignorarConflito==='Sim' ? '<span class="text-[10px] font-semibold bg-slate-100 text-slate-600 rounded px-1.5 py-0.5">Conflito ignorado</span>' : ''}
+        ${e.statusSync==='Erro' ? '<span class="text-[10px] font-semibold bg-red-50 text-red-700 rounded px-1.5 py-0.5"><i class="fa-solid fa-circle-exclamation"></i> Erro no Calendar</span>'
+          : e.statusSync!=='Sincronizado' ? '<span class="text-[10px] font-semibold bg-amber-50 text-amber-700 rounded px-1.5 py-0.5"><i class="fa-solid fa-rotate"></i> Sincronizar</span>' : ''}
+      </div>
+    </div>
+  </button>`;
+}
+const vazio = msg => `<div class="text-center text-slate-400 py-10 text-sm"><i class="fa-regular fa-calendar-xmark text-3xl mb-2 block"></i>${msg}</div>`;
+
+/* =====================================================================
+   TELAS
+   ===================================================================== */
+function renderInicio(){
+  const hoje = hojeISO();
+  const prox = EVENTOS.filter(e => e.data >= hoje).slice(0, 6);
+  listaProximas.innerHTML = prox.length ? prox.map(e => `
+    <button onclick="abrirDetalhe('${e.id}')" class="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-slate-50">
+      <span class="w-2.5 h-2.5 rounded-full" style="background:${cor(e.departamento)}"></span>
+      <div class="flex-1 min-w-0"><div class="font-semibold text-sm truncate">${esc(e.projeto)}</div><div class="text-xs text-slate-500 truncate">${esc(e.departamento)}</div></div>
+      <div class="text-right text-xs"><div class="font-semibold">${fmtData(e.data).slice(0,5)}</div><div class="text-slate-500">${e.inicio}</div></div>
+      ${conflitoPendente(e)?'<i class="fa-solid fa-triangle-exclamation text-red-500 text-xs"></i>':''}
+    </button>`).join('') : vazio('Nenhuma agenda futura.');
+}
+
+/* Recria as listas de departamento mantendo o que estava selecionado. */
+function montarDepartamentos(lista){
+  DEPARTAMENTOS = lista;
+  CORES = {}; lista.forEach((d, i) => CORES[d] = PALETA[i % PALETA.length]);
+  const opts = lista.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  [fDepto, cfDepto, rDepto].forEach(sel => { const v = sel.value; sel.innerHTML = '<option value="">Todos os departamentos</option>' + opts; sel.value = v; });
+  const v = eDepto.value; eDepto.innerHTML = '<option value="">Selecione...</option>' + opts; eDepto.value = v;
+}
+
+function montarFiltros(){
+  rMes.innerHTML = '<option value="">Todos os meses</option>' + MESES.map((m,i) => `<option value="${String(i+1).padStart(2,'0')}">${m[0].toUpperCase()+m.slice(1)}</option>`).join('');
+  fMes.innerHTML = '<option value="">Todos os meses</option>' + MESES.map((m,i) => `<option value="${String(i+1).padStart(2,'0')}">${m[0].toUpperCase()+m.slice(1)}</option>`).join('');
+  document.querySelectorAll('.cmodo').forEach(b => b.onclick = () => setModo(b.dataset.modo));
+  document.querySelectorAll('.fchip').forEach(b => b.onclick = () => {
+    filtroChip = b.dataset.f;
+    document.querySelectorAll('.fchip').forEach(x => { const on = x === b; x.classList.toggle('bg-blue-700', on); x.classList.toggle('text-white', on); x.classList.toggle('bg-slate-100', !on); });
+    renderEventos();
+  });
+}
+
+function renderEventos(){
+  const q = fBusca.value.trim().toLowerCase(), dep = fDepto.value, mes = fMes.value, hoje = hojeISO();
+  const lista = EVENTOS.filter(e =>
+    (!q || [e.projeto, e.lider, e.descricao].join(' ').toLowerCase().includes(q)) &&
+    (!dep || e.departamento === dep) &&
+    (!mes || e.data.slice(5,7) === mes) &&
+    (filtroChip !== 'futuros'  || e.data >= hoje) &&
+    (filtroChip !== 'conflito' || conflitoPendente(e)) &&
+    (filtroChip !== 'sync'     || e.statusSync !== 'Sincronizado'));
+  contEventos.textContent = `${lista.length} agenda(s) encontrada(s)`;
+  listaEventos.innerHTML = lista.length ? lista.map(cardEvento).join('') : vazio('Nenhuma agenda com esses filtros.');
+}
+
+function abrirDetalhe(id){
+  const e = EVENTOS.find(x => x.id === id); if (!e) return;
+  const mesmos = EVENTOS.filter(x => x.data === e.data && x.id !== e.id);
+  const campo = (rot, val) => val ? `<div><div class="text-[11px] font-bold uppercase text-slate-400">${rot}</div><div class="text-sm mt-0.5 whitespace-pre-line">${val}</div></div>` : '';
+  const sync = { Sincronizado:['bg-emerald-50 text-emerald-700','fa-circle-check'], Pendente:['bg-amber-50 text-amber-700','fa-rotate'], Erro:['bg-red-50 text-red-700','fa-circle-exclamation'] }[e.statusSync] || ['bg-slate-100 text-slate-600','fa-circle'];
+  detalheConteudo.innerHTML = `
+    <div class="card overflow-hidden">
+      ${e.banner ? `<div class="relative"><img src="${esc(e.banner)}" class="w-full max-h-56 object-cover">
+        <button onclick="baixarBanner('${e.id}')" class="absolute bottom-2 right-2 rounded-full bg-white/95 shadow px-3 py-1.5 text-xs font-bold text-blue-700"><i class="fa-solid fa-download mr-1"></i>Baixar banner</button></div>` : `<div class="h-24" style="background:linear-gradient(135deg, ${cor(e.departamento)}, #1e3a8a)"></div>`}
+      <div class="p-5 space-y-4">
+        <div>
+          <div class="text-xs font-bold uppercase" style="color:${cor(e.departamento)}">${esc(e.departamento)}</div>
+          <div class="text-xl font-extrabold">${esc(e.projeto)}</div>
+          <div class="text-sm text-slate-500">${fmtDataLonga(e.data)} · ${e.inicio}${e.fim?' às '+e.fim:''}</div>
+          <div class="flex gap-2 mt-2 flex-wrap text-xs font-semibold">
+            <span class="rounded-full px-2.5 py-1 ${sync[0]}"><i class="fa-solid ${sync[1]} mr-1"></i>Calendar: ${esc(e.statusSync)}</span>
+            ${conflitoPendente(e) ? '<span class="rounded-full px-2.5 py-1 bg-red-50 text-red-700"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Conflito de data</span>' : ''}
+            ${e.temConflito==='Sim' && e.ignorarConflito==='Sim' ? '<span class="rounded-full px-2.5 py-1 bg-slate-100 text-slate-600">Conflito ignorado</span>' : ''}
+          </div>
+        </div>
+        ${mesmos.length ? `<div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900"><b>Também nesta data:</b><ul class="mt-1 space-y-0.5">${mesmos.map(m => `<li>• ${m.inicio} – ${esc(m.projeto)} (${esc(m.departamento)})</li>`).join('')}</ul></div>` : ''}
+        ${campo('Nome completo do líder', esc(e.lider))}
+        ${campo('Descrição do projeto', esc(e.descricao))}
+        ${campo('Custo do projeto', fmtMoeda(e.custo))}
+        ${campo('O que você gostaria de apoio da igreja?', esc(e.apoio))}
+        ${campo('ID', esc(e.id))}
+        ${campo('Cadastrado em', esc(e.carimbo))}
+      </div>
+      <div class="grid grid-cols-3 border-t text-sm font-semibold">
+        <button onclick="editarEvento('${e.id}')" class="py-3 text-blue-700 hover:bg-blue-50"><i class="fa-solid fa-pen mr-1"></i>Editar</button>
+        <button onclick="abrirCalendarGoogle('${e.id}')" class="py-3 border-x text-slate-700 hover:bg-slate-50"><i class="fa-brands fa-google mr-1"></i>Calendar</button>
+        <button onclick="pedirExclusao('${e.id}')" class="py-3 text-red-600 hover:bg-red-50"><i class="fa-regular fa-trash-can mr-1"></i>Excluir</button>
+      </div>
+    </div>`;
+  irPara('detalhe');
+}
+
+/* ---------- FORM ---------- */
+function limparForm(){
+  formEvento.reset(); eId.value = ''; ePreview.classList.add('hidden'); ePreview.src = ''; ePreview.dataset.novo = ''; eBannerTxt.classList.remove('hidden');
+  avisoConflito.classList.add('hidden');
+}
+function novoEvento(dataPadrao){
+  limparForm(); formTitulo.textContent = 'Nova Agenda';
+  eData.value = typeof dataPadrao === 'string' ? dataPadrao : hojeISO();
+  const d = new Date(); eInicio.value = String(d.getHours()).padStart(2,'0')+':00';
+  checarConflitoForm(); irPara('form');
+}
+function editarEvento(id){
+  if (esperarGravacao(() => editarEvento(id))) return;   // v1.6: espera a fila de gravação
+  const e = EVENTOS.find(x => x.id === id); if (!e) return toast('Agenda atualizada. Abra de novo.');
+  limparForm(); formTitulo.textContent = 'Editar Agenda';
+  eId.value = e.id; eLider.value = e.lider; eDepto.value = e.departamento; eProjeto.value = e.projeto; eDescricao.value = e.descricao;
+  eData.value = e.data; eInicio.value = e.inicio; eFim.value = e.fim; eCusto.value = (Number(e.custo)||0).toFixed(2).replace('.',','); eApoio.value = e.apoio;
+  if (e.banner){ ePreview.src = e.banner; ePreview.classList.remove('hidden'); eBannerTxt.classList.add('hidden'); }
+  checarConflitoForm(); irPara('form');
+}
+function checarConflitoForm(){
+  const outros = EVENTOS.filter(x => x.data === eData.value && x.id !== eId.value);
+  avisoConflito.classList.toggle('hidden', !outros.length);
+  avisoConflito.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i><b>Já existe(m) ${outros.length} agenda(s) nesta data:</b><ul class="mt-1">${outros.map(o => `<li>• ${o.inicio} – ${esc(o.projeto)} (${esc(o.departamento)})</li>`).join('')}</ul><div class="mt-1">Você pode salvar mesmo assim; o conflito aparecerá em <b>Validar Conflitos</b>.</div>`;
+}
+function mascaraMoeda(el){ let v = el.value.replace(/\D/g,''); v = (Number(v)/100).toFixed(2); el.value = v.replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.'); }
+/* Reduz a foto (máx. 1280px, JPEG) antes de enviar: foto de celular pode ter vários MB. */
+function previewBanner(inp){
+  const f = inp.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const esc = Math.min(1, 1280 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * esc); c.height = Math.round(img.height * esc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      ePreview.src = c.toDataURL('image/jpeg', 0.82); ePreview.dataset.novo = '1';
+      ePreview.classList.remove('hidden'); eBannerTxt.classList.add('hidden');
+    };
+    img.src = r.result;
+  };
+  r.readAsDataURL(f);
+}
+/* =====================================================================
+   v1.6 – GRAVAÇÃO EM SEGUNDO PLANO (fila)
+   Salvar, excluir e restaurar não travam mais a tela: a mudança aparece na hora, a planilha
+   (e o Google Calendar) são gravados por trás, um de cada vez, e no fim aparece a mensagem
+   embaixo. Quando a fila termina, a tela é conferida com a planilha (sem tela de carregando).
+   Se der erro: mostra o motivo e oferece tentar de novo; a tela volta ao que está na planilha.
+   ===================================================================== */
+const FILA_GRAV = [];
+let gravandoAgenda = false, ESPERA_GRAV = null;
+
+function gravarEmSegundoPlano(executar, msgOk, rotulo){
+  FILA_GRAV.push({ executar, msgOk, rotulo });
+  statusGrav();
+  processarGrav();
+}
+const gravacaoPendente = () => gravandoAgenda || FILA_GRAV.length > 0;
+let rotuloGrav = '';
+function statusGrav(rotulo){
+  if (rotulo) rotuloGrav = rotulo;   // mantém o nome da gravação em andamento
+  const qtd = FILA_GRAV.length + (gravandoAgenda ? 1 : 0);
+  gravStatus.classList.toggle('hidden', !qtd);
+  if (qtd) gravStatusMsg.textContent = ((gravandoAgenda && rotuloGrav) || 'Salvando na planilha...') + (qtd > 1 ? ` (${qtd})` : '');
+}
+async function processarGrav(){
+  if (gravandoAgenda || !FILA_GRAV.length) return;
+  const item = FILA_GRAV.shift();
+  gravandoAgenda = true; statusGrav(item.rotulo);
+  try {
+    const r = await item.executar();
+    const m = typeof item.msgOk === 'function' ? item.msgOk(r) : { texto: item.msgOk };
+    toast(m.texto, m.erro ? 'erro' : '');
+  } catch(err){
+    if (confirm('Não foi possível salvar na planilha:\n' + msgErro(err) + '\n\nTentar de novo?')) FILA_GRAV.unshift(item);
+    else toast('Não salvo: ' + msgErro(err), 'erro');
+  }
+  gravandoAgenda = false;
+  if (FILA_GRAV.length) return processarGrav();
+  statusGrav();
+  await recarregar(true);                 // confere a tela com a planilha, sem "carregando"
+  const f = ESPERA_GRAV; ESPERA_GRAV = null; if (f) f();
+}
+/* Telas de edição esperam a fila terminar (evita editar algo que ainda está sendo gravado) */
+function esperarGravacao(abrir){
+  if (!gravacaoPendente()) return false;
+  ESPERA_GRAV = abrir;
+  toast('Terminando de salvar... já abre.');
+  return true;
+}
+window.addEventListener('beforeunload', e => { if (gravacaoPendente()) { e.preventDefault(); e.returnValue = ''; } });
+
+/* mostra de novo a tela atual depois de uma mudança feita na hora */
+function mostrarMudancaNaHora(){
+  EVENTOS.sort((a,b) => (a.data+a.inicio).localeCompare(b.data+b.inicio));
+  calcularConflitos(); atualizarBadges();
+  irPara(historico[historico.length-1] || 'inicio', false);
+}
+
+function salvarEvento(ev){
+  ev.preventDefault();
+  if (eFim.value && eFim.value <= eInicio.value) return toast('Horário fim deve ser depois do início.','erro');
+  const dados = { id: eId.value || '', lider: eLider.value.trim(), departamento: eDepto.value, projeto: eProjeto.value.trim(),
+    descricao: eDescricao.value.trim(), data: eData.value, inicio: eInicio.value, fim: eFim.value,
+    custo: Number(eCusto.value.replace(/\./g,'').replace(',','.')) || 0, apoio: eApoio.value.trim() };
+  if (ePreview.dataset.novo === '1') dados.banner = ePreview.src;   // só envia se escolheu uma imagem nova
+
+  // v1.6: aparece na tela na hora (o ID definitivo vem da planilha quando a gravação terminar)
+  const local = Object.assign({}, EVENTOS.find(x => x.id === dados.id) || { id: 'novo-' + Date.now(), ignorarConflito: 'Não', carimbo: '' },
+    dados, { statusSync: 'Pendente', justificativa: '' });
+  if (!dados.id) delete local.banner;
+  if (dados.banner) local.banner = dados.banner;
+  const i = EVENTOS.findIndex(x => x.id === local.id);
+  if (i >= 0) EVENTOS[i] = local; else EVENTOS.push(local);
+  voltarParaLista(); mostrarMudancaNaHora();
+
+  gravarEmSegundoPlano(() => api.salvar(dados),
+    r => ({ texto: r.mensagem, erro: !r.ok }),
+    dados.banner ? 'Enviando o banner e salvando...' : (dados.id ? 'Salvando as alterações...' : 'Criando a agenda...'));
+}
+
+/* ---------- EXCLUIR / RESTAURAR ---------- */
+function pedirExclusao(id){
+  if (esperarGravacao(() => pedirExclusao(id))) return;
+  idAcao = id; const e = EVENTOS.find(x => x.id === id); if (!e) return toast('Agenda atualizada. Abra de novo.');
+  exNome.textContent = `${e.projeto} · ${fmtData(e.data)}`; exResp.value = ''; exJust.value = ''; abrirModal('modalExcluir');
+}
+function confirmarExclusao(){
+  if (!exResp.value.trim() || !exJust.value.trim()) return toast('Informe responsável e justificativa.','erro');
+  fecharModal('modalExcluir');
+  const id = idAcao, resp = exResp.value.trim(), just = exJust.value.trim();
+  // v1.6: vai para a lixeira na hora; a planilha e o Calendar são atualizados por trás
+  const i = EVENTOS.findIndex(x => x.id === id);
+  if (i >= 0) { const e = EVENTOS.splice(i, 1)[0]; LIXEIRA.unshift(Object.assign(e, { justificativa: just, responsavelExclusao: resp, statusSync: 'Excluído' })); }
+  voltarParaLista(); mostrarMudancaNaHora();
+  gravarEmSegundoPlano(() => api.excluir(id, resp, just), 'Agenda enviada para a lixeira e removida do Calendar.', 'Excluindo a agenda...');
+}
+function pedirRestauracao(id){
+  if (esperarGravacao(() => pedirRestauracao(id))) return;
+  idAcao = id; const e = LIXEIRA.find(x => x.id === id); if (!e) return toast('Agenda atualizada. Abra de novo.');
+  rsNome.textContent = `${e.projeto} · ${fmtData(e.data)}`; rsJust.textContent = `${e.justificativa} — ${e.responsavelExclusao}`;
+  const mesmos = EVENTOS.filter(x => x.data === e.data);
+  rsConflito.classList.toggle('hidden', !mesmos.length);
+  rsConflito.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i>Ao restaurar, ficará em conflito com ${mesmos.length} agenda(s) nesta data.`;
+  abrirModal('modalRestaurar');
+}
+function confirmarRestauracao(){
+  fecharModal('modalRestaurar');
+  const id = idAcao;
+  // v1.6: sai da lixeira na hora; a planilha e o Calendar são atualizados por trás
+  const i = LIXEIRA.findIndex(x => x.id === id);
+  if (i >= 0) { const e = LIXEIRA.splice(i, 1)[0]; EVENTOS.push(Object.assign(e, { justificativa: '', responsavelExclusao: '', statusSync: 'Pendente' })); }
+  mostrarMudancaNaHora();
+  gravarEmSegundoPlano(() => api.restaurar(id),
+    r => ({ texto: r.mensagem || 'Agenda restaurada.', erro: r.ok === false }), 'Restaurando a agenda...');
+}
+
+/* ---------- CALENDÁRIO ---------- */
+function toISO(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function setModo(m){ calModo = m; renderCalendario(); }
+function navegarCal(n){
+  const d = parseISO(diaSel);
+  if (calModo === 'dia') d.setDate(d.getDate() + n);
+  else if (calModo === 'semana') d.setDate(d.getDate() + 7*n);
+  else { const dia = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + n); d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth()+1, 0).getDate())); }
+  diaSel = toISO(d); renderCalendario();
+}
+function irHoje(){ diaSel = hojeISO(); renderCalendario(); }
+function selDia(iso){ diaSel = iso; renderCalendario(); }
+function abrirDiaNoModoDia(iso){ diaSel = iso; calModo = 'dia'; renderCalendario(); }
+/* Filtros do calendário. Conflito "Sim" = conflito pendente; "Não" = sem conflito ou conflito ignorado. */
+function eventosFiltradosCal(){
+  const dep = cfDepto.value, q = cfBusca.value.trim().toLowerCase();
+  const conf = document.querySelector('input[name="cfConflito"]:checked').value;
+  const ativos = (dep ? 1 : 0) + (q ? 1 : 0) + (conf !== 'ambos' ? 1 : 0);
+  calFiltroQtd.textContent = ativos + (ativos > 1 ? ' ativos' : ' ativo'); calFiltroQtd.classList.toggle('hidden', !ativos);
+  return EVENTOS.filter(e =>
+    (!dep || e.departamento === dep) &&
+    (!q || [e.projeto, e.descricao, e.lider, e.apoio, e.departamento].join(' ').toLowerCase().includes(q)) &&
+    (conf === 'ambos' || (conf === 'sim') === conflitoPendente(e)));
+}
+function limparFiltrosCal(){ cfDepto.value = ''; cfBusca.value = ''; document.querySelector('input[name="cfConflito"][value="ambos"]').checked = true; renderCalendario(); }
+function mapaPorData(){ const m = {}; eventosFiltradosCal().forEach(e => (m[e.data] = m[e.data] || []).push(e)); return m; }
+
+    /* ===== PDF do calendário (mês ou ano) =====
+       Abre uma janela de impressão; no celular/computador escolha "Salvar como PDF".
+       cfg = { titulo, subtitulo, filtrosTxt, meses:[{ano, mes}], celula(iso) -> {chips:[{cor,txt}], status:{txt,cor}|null},
+               tabelas(ano, mes) -> [{titulo, colunas:[], linhas:[[]]}], legenda:[{cor, txt}] } */
+    function abrirPdfCalendario(cfg) {
+      var MES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+      var esc = function(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function(c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+      var iso = function(a, m, d) { return a + "-" + ("0" + (m + 1)).slice(-2) + "-" + ("0" + d).slice(-2); };
+      var paginas = cfg.meses.map(function(pm) {
+        var ini = new Date(pm.ano, pm.mes, 1).getDay(), dias = new Date(pm.ano, pm.mes + 1, 0).getDate();
+        var cel = "", total = 0;
+        for (var i = 0; i < ini; i++) cel += '<td class="vazio"></td>';
+        for (var d = 1; d <= dias; d++) {
+          var info = cfg.celula(iso(pm.ano, pm.mes, d)) || { chips: [] };
+          var chips = info.chips || [];
+          total += chips.length;
+          cel += '<td><div class="num">' + d + (info.status ? '<span class="st" style="background:' + info.status.cor + '">' + esc(info.status.txt) + '</span>' : '') + '</div>' +
+            chips.slice(0, 4).map(function(c) { return '<div class="chip" style="background:' + c.cor + '">' + esc(c.txt) + '</div>'; }).join("") +
+            (chips.length > 4 ? '<div class="mais">+' + (chips.length - 4) + ' mais</div>' : '') + '</td>';
+          if ((ini + d) % 7 === 0 && d < dias) cel += '</tr><tr>';
+        }
+        var leg = typeof cfg.legenda === "function" ? (cfg.legenda(pm.ano, pm.mes) || []) : (cfg.legenda || []);
+        var resto = (7 - (ini + dias) % 7) % 7;
+        for (var j = 0; j < resto; j++) cel += '<td class="vazio"></td>';
+        var tabs = (cfg.tabelas(pm.ano, pm.mes) || []).map(function(t) {
+          return '<h3>' + esc(t.titulo) + '</h3>' + (t.linhas.length
+            ? '<table class="lista"><thead><tr>' + t.colunas.map(function(c) { return '<th>' + esc(c) + '</th>'; }).join("") + '</tr></thead><tbody>' +
+              t.linhas.map(function(l) { return '<tr>' + l.map(function(v) { return '<td>' + esc(v) + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table>'
+            : '<p class="nada">Nada neste mês.</p>');
+        }).join("");
+        return '<section class="pag">' +
+          '<div class="cab"><div><div class="t">' + esc(cfg.titulo) + '</div><div class="s">' + esc(cfg.subtitulo || "") + '</div></div>' +
+          '<div class="mes">' + MES[pm.mes] + ' ' + pm.ano + '<small>' + total + ' evento(s)</small></div></div>' +
+          '<table class="cal"><thead><tr><th>Dom</th><th>Seg</th><th>Ter</th><th>Qua</th><th>Qui</th><th>Sex</th><th>Sáb</th></tr></thead><tbody><tr>' + cel + '</tr></tbody></table>' +
+          (leg.length ? '<div class="leg">' + leg.map(function(l) { return '<span><i style="background:' + l.cor + '"></i>' + esc(l.txt) + '</span>'; }).join("") + '</div>' : '') +
+          tabs + '</section>';
+      }).join("");
+
+      var css = '@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}html,body{background:#fff;color-scheme:light}body{font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+        '.pag{page-break-after:always}.pag:last-child{page-break-after:auto}' +
+        '.cab{display:flex;justify-content:space-between;align-items:flex-end;background:#1E40AF;color:#fff;border-radius:8px;padding:8px 14px;margin-bottom:8px}' +
+        '.cab .t{font-size:16px;font-weight:800}.cab .s{font-size:10px;color:#dbeafe}.cab .mes{font-size:20px;font-weight:800;text-align:right}.cab .mes small{display:block;font-size:10px;font-weight:600;color:#dbeafe}' +
+        '.cal{width:100%;border-collapse:collapse;table-layout:fixed}.cal th{background:#eff6ff;color:#1e3a8a;font-size:10px;padding:4px;border:1px solid #cbd5e1}' +
+        '.cal td{background:#fff;color:#0f172a;border:1px solid #cbd5e1;height:78px;vertical-align:top;padding:3px;overflow:hidden}.cal td.vazio{background:#f8fafc}' +
+        '.num{font-size:11px;font-weight:800;display:flex;justify-content:space-between;align-items:center;margin-bottom:2px}' +
+        '.st{font-size:7px;font-weight:700;color:#fff;border-radius:3px;padding:1px 3px;white-space:nowrap}' +
+        '.chip{font-size:8px;color:#fff;border-radius:3px;padding:1px 3px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+        '.mais{font-size:8px;font-weight:700;color:#64748b}' +
+        '.leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:9px;color:#334155;margin:6px 0 2px}.leg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}' +
+        'h3{font-size:12px;color:#1E40AF;margin:10px 0 4px}.lista{width:100%;border-collapse:collapse;font-size:9.5px}.lista th{background:#eff6ff;color:#1e3a8a;text-align:left;padding:3px 5px;border:1px solid #cbd5e1}' +
+        '.lista td{padding:3px 5px;border:1px solid #e2e8f0;vertical-align:top}.lista tr{page-break-inside:avoid}.nada{font-size:10px;color:#64748b;margin:2px 0}' +
+        '.rod{font-size:8px;color:#94a3b8;text-align:right;margin-top:6px}';
+
+      var w = window.open("", "_blank");
+      if (!w) { alert("O navegador bloqueou a janela do PDF. Permita pop-ups para este app e tente de novo."); return; }
+      w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>' + esc(cfg.titulo) + ' - ' + esc(cfg.nomeArquivo || "") + '</title><style>' + css + '</style></head><body>' +
+        paginas + '<div class="rod">' + esc(cfg.filtrosTxt || "") + ' · Gerado em ' + new Date().toLocaleString("pt-BR") + '</div></body></html>');
+      w.document.close();
+      w.focus();
+      setTimeout(function() { w.print(); }, 600);
+    }
+
+    /* Modal de escolha do período do PDF (mês/ano ou ano inteiro) */
+    function abrirModalPdfCal(refIso) {
+      var ref = refIso ? new Date(Number(refIso.slice(0, 4)), Number(refIso.slice(5, 7)) - 1, 1) : new Date();
+      var MES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+      var anoAtual = new Date().getFullYear(), anos = "";
+      for (var a = anoAtual - 2; a <= anoAtual + 3; a++) anos += '<option value="' + a + '"' + (a === ref.getFullYear() ? ' selected' : '') + '>' + a + '</option>';
+      document.getElementById("pdfcal-mes").innerHTML = MES.map(function(m, i) { return '<option value="' + i + '"' + (i === ref.getMonth() ? ' selected' : '') + '>' + m + '</option>'; }).join("");
+      document.getElementById("pdfcal-ano").innerHTML = anos;
+      document.querySelector('input[name="pdfcal-periodo"][value="mes"]').checked = true;
+      PDFCAL_ANO_REF = ref.getFullYear();
+      document.getElementById("pdfcal-ano-txt").textContent = PDFCAL_ANO_REF;
+      atualizarCamposPdfCal();
+      document.getElementById("modal-pdfcal").classList.remove("hidden");
+    }
+    var PDFCAL_ANO_REF = new Date().getFullYear();
+    /* Mês e ano só aparecem quando o período é "Um mês"; "Ano completo" usa o ano do calendário */
+    function atualizarCamposPdfCal() {
+      var anoTodo = document.querySelector('input[name="pdfcal-periodo"]:checked').value === "ano";
+      document.getElementById("pdfcal-campos").classList.toggle("hidden", anoTodo);
+    }
+    function fecharModalPdfCal() { document.getElementById("modal-pdfcal").classList.add("hidden"); }
+    function confirmarPdfCal() {
+      var anoTodo = document.querySelector('input[name="pdfcal-periodo"]:checked').value === "ano";
+      var ano = anoTodo ? PDFCAL_ANO_REF : Number(document.getElementById("pdfcal-ano").value);
+      var meses = [];
+      if (anoTodo) { for (var m = 0; m < 12; m++) meses.push({ ano: ano, mes: m }); }
+      else meses.push({ ano: ano, mes: Number(document.getElementById("pdfcal-mes").value) });
+      fecharModalPdfCal();
+      gerarPdfCalendarioApp(meses, anoTodo);
+    }
+    /* Dados da Agenda Anual para o PDF (usa os filtros da tela Calendário) */
+    function gerarPdfCalendarioApp(meses, anoTodo) {
+      var NOMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+      var DSEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+      var porData = mapaPorData();
+      var dep = cfDepto.value, q = cfBusca.value.trim();
+      var conf = document.querySelector('input[name="cfConflito"]:checked').value;
+      var prefixos = meses.map(function(pm) { return pm.ano + "-" + ("0" + (pm.mes + 1)).slice(-2); });
+      var deptsUsados = [];
+      Object.keys(porData).forEach(function(iso) {
+        if (prefixos.indexOf(iso.slice(0, 7)) === -1) return;
+        porData[iso].forEach(function(e) { if (deptsUsados.indexOf(e.departamento) === -1) deptsUsados.push(e.departamento); });
+      });
+      deptsUsados.sort(function(a, b) { return a.localeCompare(b, "pt-BR"); });
+      abrirPdfCalendario({
+        titulo: "Agenda Anual · IASD Jardim Emília",
+        subtitulo: "Calendário de eventos e programações",
+        nomeArquivo: anoTodo ? "Ano " + meses[0].ano : NOMES[meses[0].mes] + " " + meses[0].ano,
+        filtrosTxt: "Departamento: " + (dep || "Todos") + (q ? " · Busca: " + q : "") + (conf !== "ambos" ? " · Conflitos: " + (conf === "sim" ? "só com conflito" : "sem conflito") : ""),
+        meses: meses,
+        celula: function(iso) {
+          var evs = (porData[iso] || []).slice().sort(function(a, b) { return String(a.inicio || "").localeCompare(String(b.inicio || "")); });
+          return {
+            chips: evs.map(function(e) { return { cor: cor(e.departamento), txt: (e.inicio ? e.inicio + " " : "") + e.projeto }; }),
+            status: evs.some(conflitoPendente) ? { txt: "Conflito", cor: "#DC2626" } : null
+          };
+        },
+        tabelas: function(ano, mes) {
+          var pre = ano + "-" + ("0" + (mes + 1)).slice(-2);
+          var linhas = [];
+          Object.keys(porData).filter(function(iso) { return iso.slice(0, 7) === pre; }).sort().forEach(function(iso) {
+            porData[iso].slice().sort(function(a, b) { return String(a.inicio || "").localeCompare(String(b.inicio || "")); }).forEach(function(e) {
+              linhas.push([fmtData(iso).slice(0, 5) + " (" + DSEM[parseISO(iso).getDay()] + ")", (e.inicio || "") + (e.fim ? " – " + e.fim : ""),
+                e.projeto + (conflitoPendente(e) ? "  ⚠ conflito" : ""), e.departamento, e.lider || ""]);
+            });
+          });
+          return [{ titulo: "Eventos do mês", colunas: ["Data", "Horário", "Evento", "Departamento", "Líder"], linhas: linhas }];
+        },
+        legenda: function(ano, mes) {
+          var pre = ano + "-" + ("0" + (mes + 1)).slice(-2), ds = [];
+          Object.keys(porData).forEach(function(iso) {
+            if (iso.slice(0, 7) === pre) porData[iso].forEach(function(e) { if (ds.indexOf(e.departamento) === -1) ds.push(e.departamento); });
+          });
+          ds.sort(function(a, b) { return a.localeCompare(b, "pt-BR"); });
+          return ds.map(function(d) { return { cor: cor(d), txt: d }; }).concat([{ cor: "#DC2626", txt: "Conflito de data pendente" }]);
+        }
+      });
+    }
+
+function renderCalendario(){
+  document.querySelectorAll('.cmodo').forEach(b => { const on = b.dataset.modo === calModo; b.classList.toggle('bg-white', on); b.classList.toggle('shadow', on); b.classList.toggle('text-blue-700', on); b.classList.toggle('text-slate-500', !on); });
+  calMes.classList.toggle('hidden', calModo !== 'mes');
+  calSemana.classList.toggle('hidden', calModo !== 'semana');
+  calDiaBloco.classList.toggle('hidden', calModo === 'semana');
+  const pend = EVENTOS.filter(e => e.statusSync !== 'Sincronizado').length;
+  badgeSyncCal.textContent = pend; badgeSyncCal.classList.toggle('hidden', !pend);
+  const porData = mapaPorData(), ref = parseISO(diaSel);
+
+  if (calModo === 'dia') {
+    calTitulo.innerHTML = `${fmtDataLonga(diaSel)}${diaSel === hojeISO() ? ' <span class="text-xs text-blue-700">(hoje)</span>' : ''}`;
+  } else if (calModo === 'semana') {
+    renderSemana(porData, ref);
+    return;
+  } else {
+    calTitulo.textContent = `${MESES[ref.getMonth()][0].toUpperCase()+MESES[ref.getMonth()].slice(1)} ${ref.getFullYear()}`;
+    renderMes(porData, ref);
+  }
+  const doDia = porData[diaSel] || [];
+  calDiaTitulo.innerHTML = calModo === 'dia' ? `<span class="text-xs text-slate-500 font-normal">${doDia.length} agenda(s) no dia</span>`
+    : `<span>${fmtDataLonga(diaSel)}</span> <span class="text-xs text-slate-500 font-normal">· ${doDia.length} agenda(s)</span>`;
+  calDiaLista.innerHTML = doDia.length ? doDia.map(cardEvento).join('') :
+    `<div class="card p-5 text-center text-sm text-slate-500">Nenhuma agenda neste dia.<br><button onclick="novoEvento('${diaSel}')" class="mt-2 text-blue-700 font-semibold"><i class="fa-solid fa-plus mr-1"></i>Criar agenda neste dia</button></div>`;
+}
+
+function renderSemana(porData, ref){
+  const ini = new Date(ref); ini.setDate(ref.getDate() - ref.getDay());
+  const fim = new Date(ini); fim.setDate(ini.getDate() + 6);
+  const mesCurto = d => MESES[d.getMonth()].slice(0,3);
+  calTitulo.textContent = `${ini.getDate()} ${mesCurto(ini)} – ${fim.getDate()} ${mesCurto(fim)} ${fim.getFullYear()}`;
+  const hoje = hojeISO(); let html = '';
+  for (let i = 0; i < 7; i++){
+    const d = new Date(ini); d.setDate(ini.getDate() + i); const iso = toISO(d);
+    const evs = porData[iso] || [], pend = evs.some(conflitoPendente);
+    html += `<div class="flex ${iso===hoje?'bg-blue-50/60':''}">
+      <button onclick="abrirDiaNoModoDia('${iso}')" class="w-16 shrink-0 flex flex-col items-center justify-center py-3 border-r hover:bg-slate-50">
+        <span class="text-[10px] uppercase text-slate-500">${DIAS_SEM[d.getDay()].slice(0,3)}</span>
+        <span class="text-lg font-extrabold w-9 h-9 flex items-center justify-center rounded-full ${iso===hoje?'bg-blue-700 text-white':''}">${d.getDate()}</span>
+        ${pend?'<i class="fa-solid fa-triangle-exclamation text-red-500 text-[10px]"></i>':''}
+      </button>
+      <div class="flex-1 min-w-0 p-2 space-y-1.5">
+        ${evs.length ? evs.map(e => `<button onclick="abrirDetalhe('${e.id}')" class="w-full text-left flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50 border-l-4" style="border-color:${cor(e.departamento)}">
+            <span class="text-xs font-semibold text-slate-500 w-11 shrink-0">${e.inicio}</span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-semibold truncate">${esc(e.projeto)}</span><span class="block text-[11px] truncate" style="color:${cor(e.departamento)}">${esc(e.departamento)}</span></span>
+            ${conflitoPendente(e)?'<i class="fa-solid fa-triangle-exclamation text-red-500 text-xs"></i>':''}
+          </button>`).join('')
+          : `<button onclick="novoEvento('${iso}')" class="text-xs text-slate-400 hover:text-blue-700 py-2"><i class="fa-solid fa-plus mr-1"></i>Sem agenda</button>`}
+      </div></div>`;
+  }
+  calSemana.innerHTML = html;
+}
+
+function renderMes(porData, ref){
+  const ano = ref.getFullYear(), mes = ref.getMonth(), hoje = hojeISO();
+  const ini = new Date(ano, mes, 1).getDay(), dias = new Date(ano, mes+1, 0).getDate();
+  let html = '';
+  for (let i = 0; i < ini; i++) html += '<div class="min-h-[84px] border-b border-r bg-slate-50/60"></div>';
+  for (let d = 1; d <= dias; d++){
+    const iso = `${ano}-${String(mes+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const evs = porData[iso] || [], pend = evs.some(conflitoPendente);
+    html += `<button onclick="selDia('${iso}')" class="min-h-[84px] border-b border-r p-1 text-left align-top overflow-hidden ${iso===diaSel?'bg-blue-50 ring-2 ring-inset ring-blue-500':''}">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold w-6 h-6 flex items-center justify-center rounded-full ${iso===hoje?'bg-blue-700 text-white':''}">${String(d).padStart(2,'0')}</span>
+        ${pend?'<i class="fa-solid fa-triangle-exclamation text-red-500 text-[10px]"></i>':''}
+      </div>
+      ${evs.slice(0,2).map(e => `<span class="chip" style="background:${cor(e.departamento)}">${esc(e.departamento)}</span>`).join('')}
+      ${evs.length > 2 ? `<span class="text-[10px] text-slate-500 font-semibold">+${evs.length-2} mais</span>` : ''}
+    </button>`;
+  }
+  calGrid.innerHTML = html;
+}
+
+/* ---------- SINCRONIZAÇÃO COM O GOOGLE CALENDAR ---------- */
+async function sincronizar(){
+  fecharDrawer(); loading(true);
+  try {
+    const r = await api.sincronizar();
+    loading(false);
+    syncResumo.innerHTML = [
+      ['fa-plus','text-emerald-600','Criados no Calendar', r.criados],
+      ['fa-pen','text-blue-700','Atualizados', r.atualizados],
+      ['fa-link','text-violet-600','Já existiam (vinculados, sem duplicar)', r.vinculados],
+      ['fa-check','text-slate-500','Sem alteração', r.semAlteracao],
+      ['fa-trash-can','text-red-600','Removidos (agendas na lixeira)', r.removidos],
+      ['fa-circle-exclamation','text-amber-600','Erros', r.erros.length]
+    ].map(([ic,c,t,n]) => `<div class="flex items-center gap-3 py-2"><i class="fa-solid ${ic} ${c} w-5 text-center"></i><span class="flex-1">${t}</span><b>${n}</b></div>`).join('')
+      + (r.parcial ? `<div class="mt-2 text-xs bg-blue-50 text-blue-800 rounded-lg p-2"><i class="fa-solid fa-circle-info mr-1"></i>Eram muitas agendas para uma vez só. Toque em Sincronizar de novo para continuar de onde parou.</div>` : '')
+      + (r.erros.length ? `<div class="mt-2 text-xs bg-amber-50 text-amber-800 rounded-lg p-2 max-h-40 overflow-auto">${r.erros.map(esc).join('<br>')}</div>` : '');
+    abrirModal('modalSync');
+    await recarregar();
+  } catch(err){ loading(false); toast('Falha na sincronização: ' + msgErro(err), 'erro'); }
+}
+
+/* ---------- RELATÓRIO ---------- */
+function renderRelatorio(){
+  const anos = [...new Set(EVENTOS.map(e => e.data.slice(0,4)))].sort();
+  const atual = rAno.value || String(new Date().getFullYear());
+  rAno.innerHTML = anos.map(a => `<option ${a===atual?'selected':''}>${a}</option>`).join('');
+  const dep = rDepto.value, mesSel = rMes.value;
+  const doAno = EVENTOS.filter(e => e.data.startsWith(rAno.value) && (!dep || e.departamento === dep)); // base do gráfico por mês
+  const lista = doAno.filter(e => !mesSel || e.data.slice(5,7) === mesSel);                          // base dos cards e do gráfico por depto
+  kTotal.textContent = lista.length;
+  kConf.textContent  = lista.filter(conflitoPendente).length;
+  kCusto.textContent = fmtMoeda(lista.reduce((s,e) => s + (Number(e.custo)||0), 0));
+  kSync.textContent  = lista.filter(e => e.statusSync !== 'Sincronizado').length;
+  // barras empilhadas por departamento (mesma ordem em todos os meses: do maior para o menor no ano)
+  const pm = Array.from({length:12}, () => ({})), totMes = Array(12).fill(0), totDep = {};
+  doAno.forEach(e => { const i = Number(e.data.slice(5,7))-1; pm[i][e.departamento] = (pm[i][e.departamento]||0) + 1; totMes[i]++; totDep[e.departamento] = (totDep[e.departamento]||0) + 1; });
+  const ordemDep = Object.keys(totDep).sort((a,b) => totDep[b]-totDep[a] || a.localeCompare(b));
+  const max = Math.max(1, ...totMes);
+  // clicar numa barra filtra o mês; o mês selecionado fica em destaque
+  gMes.innerHTML = totMes.map((n,i) => { const mm = String(i+1).padStart(2,'0'), apagado = mesSel && mesSel !== mm;
+    const segs = ordemDep.filter(d => pm[i][d]).map(d =>
+      `<div title="${esc(d)}: ${pm[i][d]}" style="height:${pm[i][d]/n*100}%;background:${cor(d)}" class="w-full border-b border-white/60 first:border-b-0"></div>`).join('');
+    return `<button onclick="rMes.value = rMes.value === '${mm}' ? '' : '${mm}'; renderRelatorio()" class="flex-1 min-w-0 flex flex-col items-center justify-end h-full gap-1 ${apagado?'opacity-30':''}">
+    <div class="text-[10px] font-semibold text-slate-600">${n||''}</div>
+    <div class="w-full rounded-t overflow-hidden flex flex-col-reverse" style="height:${n/max*100}%;min-height:${n?4:0}px">${segs}</div>
+    <div class="text-[10px] ${mesSel===mm?'text-blue-700 font-bold':'text-slate-500'}">${MESES[i].slice(0,3)}</div></button>`; }).join('');
+  // legenda: clicar num departamento aplica o filtro
+  gMesLegenda.innerHTML = ordemDep.length ? ordemDep.map(d =>
+    `<button data-dep="${esc(d)}" onclick="rDepto.value = rDepto.value === this.dataset.dep ? '' : this.dataset.dep; renderRelatorio()" class="flex items-center gap-1.5 hover:underline">
+      <span class="w-2.5 h-2.5 rounded-sm" style="background:${cor(d)}"></span>${esc(d)} <b class="text-slate-500">${totDep[d]}</b></button>`).join('')
+    : '<span class="text-slate-400">Sem eventos no período.</span>';
+  const pd = {}; lista.forEach(e => pd[e.departamento] = (pd[e.departamento]||0) + 1);
+  const ord = Object.entries(pd).sort((a,b) => b[1]-a[1]); const maxD = Math.max(1, ...ord.map(x => x[1]));
+  gDepto.innerHTML = ord.map(([d,n]) => `<div class="text-xs"><div class="flex justify-between mb-0.5"><span>${esc(d)}</span><b>${n}</b></div>
+    <div class="h-2 rounded-full bg-slate-100"><div class="h-2 rounded-full" style="width:${n/maxD*100}%;background:${cor(d)}"></div></div></div>`).join('') || vazio('Sem dados.');
+}
+
+/* ---------- LIXEIRA ---------- */
+function renderLixeira(){
+  const q = fLixeira.value.trim().toLowerCase();
+  const lista = LIXEIRA.filter(e => !q || [e.projeto, e.departamento, e.lider, e.justificativa, e.responsavelExclusao].join(' ').toLowerCase().includes(q));
+  tbLixeira.innerHTML = lista.length ? lista.map(e => `<tr>
+    <td class="whitespace-nowrap">${fmtData(e.data)}</td>
+    <td><div class="font-semibold">${esc(e.projeto)}</div>
+      <div class="text-xs text-slate-500"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${cor(e.departamento)}"></span>${esc(e.departamento)} · ${esc(e.lider)}</div>
+      <div class="mt-1.5 text-xs bg-red-50 text-red-800 rounded-md px-2 py-1"><i class="fa-regular fa-comment-dots mr-1"></i>${esc(e.justificativa)}<div class="text-red-500 mt-0.5">Excluído por ${esc(e.responsavelExclusao)}</div></div></td>
+    <td class="text-center"><button onclick="pedirRestauracao('${e.id}')" title="Restaurar" class="text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg px-2.5 py-2"><i class="fa-solid fa-trash-arrow-up"></i><span class="hidden sm:inline ml-1">Restaurar</span></button></td>
+  </tr>`).join('') : `<tr><td colspan="3">${vazio('Lixeira vazia.')}</td></tr>`;
+}
+
+/* ---------- CONFLITOS ---------- */
+function renderConflitos(){
+  const porData = calcularConflitos(), hoje = hojeISO();
+  const datas = Object.keys(porData).filter(d => porData[d].length > 1 && (!cFuturos.checked || d >= hoje)).sort();
+  let html = '', pendGrupos = 0, mostrados = 0;
+  datas.forEach(d => {
+    const evs = porData[d], pend = evs.some(conflitoPendente);
+    if (pend) pendGrupos++;
+    if (!pend && !cResolvidos.checked) return;
+    mostrados++;
+    html += `<tr><td colspan="4" class="!bg-slate-50 !border-t-2 !border-slate-200">
+      <div class="flex items-center gap-2"><i class="fa-regular fa-calendar text-blue-700"></i><b>${fmtDataLonga(d)}</b>
+      <span class="text-xs text-slate-500">${evs.length} agendas</span>
+      <span class="ml-auto text-[11px] font-semibold rounded-full px-2 py-0.5 ${pend?'bg-red-50 text-red-700':'bg-emerald-50 text-emerald-700'}">${pend?'Pendente':'Resolvido'}</span></div></td></tr>`;
+    html += evs.map(e => `<tr class="${e.ignorarConflito==='Sim'?'opacity-60':''}">
+      <td class="whitespace-nowrap hidden sm:table-cell">${e.inicio}${e.fim?'<br><span class="text-slate-400">'+e.fim+'</span>':''}</td>
+      <td><div class="sm:hidden text-xs font-semibold text-slate-500"><i class="fa-regular fa-clock mr-1"></i>${e.inicio}${e.fim?' – '+e.fim:''}</div>
+        <button onclick="abrirDetalhe('${e.id}')" class="font-semibold text-left text-blue-800 hover:underline">${esc(e.projeto)}</button>
+        <div class="text-xs text-slate-500"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${cor(e.departamento)}"></span>${esc(e.departamento)}</div>
+        <div class="text-xs text-slate-400"><i class="fa-regular fa-user mr-1"></i>${esc(e.lider)}</div></td>
+      <td class="text-center">
+        <div class="inline-flex rounded-lg border overflow-hidden text-xs font-semibold">
+          <button onclick="setIgnorar('${e.id}','Sim')" class="px-3 py-1.5 ${e.ignorarConflito==='Sim'?'bg-blue-700 text-white':'bg-white'}">Sim</button>
+          <button onclick="setIgnorar('${e.id}','Não')" class="px-3 py-1.5 border-l ${e.ignorarConflito!=='Sim'?'bg-red-600 text-white':'bg-white'}">Não</button>
+        </div>
+        <div class="sm:hidden mt-2">${botoesAcao(e)}</div>
+      </td>
+      <td class="text-center whitespace-nowrap hidden sm:table-cell">${botoesAcao(e)}</td></tr>`).join('');
+  });
+  tbConflitos.innerHTML = html || `<tr><td colspan="4">${vazio('Nenhum conflito pendente. 🎉')}</td></tr>`;
+  cResumo.textContent = `${pendGrupos} data(s) com conflito pendente`;
+}
+function botoesAcao(e){
+  return `<div class="inline-flex gap-1">
+    <button onclick="abrirDetalhe('${e.id}')" title="Visualizar" class="w-8 h-8 rounded-lg text-slate-600 bg-slate-100 hover:bg-slate-200"><i class="fa-regular fa-eye"></i></button>
+    <button onclick="editarEvento('${e.id}')" title="Editar (alterar data)" class="w-8 h-8 rounded-lg text-blue-700 bg-blue-50 hover:bg-blue-100"><i class="fa-solid fa-pen"></i></button>
+    <button onclick="pedirExclusao('${e.id}')" title="Excluir" class="w-8 h-8 rounded-lg text-red-600 bg-red-50 hover:bg-red-100"><i class="fa-regular fa-trash-can"></i></button>
+  </div>`;
+}
+/* v1.6 – "Ignorar conflito" instantâneo:
+   1. a tela muda na hora (não espera a planilha);
+   2. os toques feitos em sequência entram numa fila e vão juntos numa única gravação;
+   3. só uma gravação por vez; se der erro, a tela volta ao valor anterior e avisa. */
+const FILA_IGNORAR = {};          // id -> { valor, anterior }
+let timerIgnorar = null, gravandoIgnorar = false;
+
+function setIgnorar(id, v){
+  const e = EVENTOS.find(x => x.id === id);
+  if (!e || e.ignorarConflito === v) return;
+  const anterior = FILA_IGNORAR[id] ? FILA_IGNORAR[id].anterior : e.ignorarConflito;
+  e.ignorarConflito = v;
+  if (v === anterior) delete FILA_IGNORAR[id];          // voltou ao que estava: nada a gravar
+  else FILA_IGNORAR[id] = { valor: v, anterior: anterior };
+  atualizarBadges(); renderConflitos();
+  clearTimeout(timerIgnorar);
+  timerIgnorar = setTimeout(enviarFilaIgnorar, 800);    // espera o usuário terminar de tocar
+}
+
+async function enviarFilaIgnorar(){
+  if (gravandoIgnorar) { timerIgnorar = setTimeout(enviarFilaIgnorar, 500); return; }
+  const ids = Object.keys(FILA_IGNORAR);
+  if (!ids.length) return;
+  const lote = ids.map(id => ({ id, valor: FILA_IGNORAR[id].valor, anterior: FILA_IGNORAR[id].anterior }));
+  ids.forEach(id => delete FILA_IGNORAR[id]);
+  gravandoIgnorar = true;
+  try {
+    await api.ignorarVarios(lote.map(x => ({ id: x.id, valor: x.valor })));
+    toast(lote.length === 1
+      ? (lote[0].valor === 'Sim' ? 'Conflito marcado como ignorado.' : 'Conflito reativado.')
+      : lote.length + ' conflitos atualizados na planilha.');
+  } catch(err){
+    // desfaz na tela o que não foi gravado (se não houve outro toque depois)
+    lote.forEach(x => { if (!FILA_IGNORAR[x.id]) { const e = EVENTOS.find(y => y.id === x.id); if (e) e.ignorarConflito = x.anterior; } });
+    atualizarBadges(); renderConflitos();
+    toast('Não foi possível gravar: ' + msgErro(err), 'erro');
+  } finally {
+    gravandoIgnorar = false;
+  }
+}
+// Se a pessoa fechar o app com toques ainda na fila, tenta enviar
+window.addEventListener('pagehide', () => { if (Object.keys(FILA_IGNORAR).length) { clearTimeout(timerIgnorar); enviarFilaIgnorar(); } });
+
+/* ---------- OUTROS ---------- */
+function abrirCalendarGoogle(id){
+  const e = EVENTOS.find(x => x.id === id);
+  if (e && e.calendarLink) window.open(e.calendarLink, '_blank');
+  else toast('Esta agenda ainda não está no Google Calendar. Use "Sincronizar".', 'erro');
+}
+/* v1.x – Baixar o banner em tamanho original (o arquivo está numa pasta do Drive compartilhada por link). */
+function idDriveDoBanner(url){
+  const m = String(url || '').match(/[?&]id=([\w-]{10,})/) || String(url || '').match(/\/d\/([\w-]{10,})/);
+  return m ? m[1] : '';
+}
+function baixarBanner(id){
+  const e = EVENTOS.find(x => x.id === id);
+  if (!e || !e.banner) return toast('Esta agenda não tem banner.', 'erro');
+  const idArq = idDriveDoBanner(e.banner);
+  const url = idArq ? 'https://drive.google.com/uc?export=download&id=' + idArq : e.banner;
+  const w = window.open(url, '_blank');
+  if (!w) toast('O navegador bloqueou o download. Permita pop-ups para este app e tente de novo.', 'erro');
+}
+let URL_APP = '';   // vem do Codigo.gs (link público do Web App)
+async function compartilhar(){
+  // link público (casca do GitHub) — é o que os membros devem abrir e instalar
+  fecharDrawer(); const url = 'https://agenda-iasdje.github.io/iasdje/agenda-anual/';
+  if (navigator.share) { try { await navigator.share({ title:'Agenda Anual IASD Jd. Emília', url }); } catch(_){} }
+  else { try { await navigator.clipboard.writeText(url); toast('Link copiado!'); } catch(_) { toast('Copie o link da barra de endereço.'); } }
+}
+
+/* =====================================================================
+   INÍCIO
+   ===================================================================== */
+/* Link direto para um evento: ...?evento=<ID>
+   Vem do Agenda Fácil (botão "Abrir na Agenda Anual") pela casca do GitHub, que repassa o parâmetro
+   para o /exec do Apps Script. Lá dentro o parâmetro é lido com google.script.url.getLocation. */
+const URL_AGENDA_FACIL = 'https://agenda-iasdje.github.io/iasdje/agenda-facil/';   // app publicado (casca do GitHub)
+
+function lerParametrosDaUrl(){
+  return new Promise(ok => {
+    try { const s = new URLSearchParams(location.search); if (s.get('evento') || s.get('origem')) return ok(Object.fromEntries(s)); } catch(e) {}
+    try {
+      if (!MODO_LOCAL && window.google && google.script && google.script.url)
+        return google.script.url.getLocation(l => ok((l && l.parameter) || {}));
+    } catch(e) {}
+    ok({});
+  });
+}
+
+/* Faixa mostrada quando a Agenda Anual foi aberta pelo link de um evento no Agenda Fácil:
+   "Voltar ao Agenda Fácil" reabre o Calendário de lá no mesmo dia; "Acessar app Agenda Anual" vai para o Início daqui. */
+function faixaOrigemAgendaFacil(dia, noInicio){
+  const volta = noInicio ? URL_AGENDA_FACIL
+    : URL_AGENDA_FACIL + '?aba=calendario' + (/^\d{4}-\d{2}-\d{2}$/.test(dia || '') ? '&dia=' + dia : '');
+  const texto = noInicio ? 'Você abriu a Agenda Anual pelo <b>Agenda Fácil</b>.' : 'Você abriu este evento pelo <b>Agenda Fácil</b>.';
+  const ficar = noInicio ? '<i class="fa-solid fa-check"></i>Ficar na Agenda Anual' : '<i class="fa-solid fa-house"></i>Acessar app Agenda Anual';
+  return `<div id="faixaOrigem" class="card p-3 mb-3 border-blue-200 bg-blue-50/60">
+      <div class="text-xs text-blue-900 mb-2"><i class="fa-solid fa-link mr-1"></i>${texto}</div>
+      <div class="grid grid-cols-2 gap-2">
+        <a href="${esc(volta)}" target="_top" class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-blue-700 text-white text-xs font-bold text-center"><i class="fa-solid fa-arrow-left"></i>Voltar ao Agenda Fácil</a>
+        <button onclick="ficarNaAgendaAnual()" class="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-blue-300 bg-white text-blue-800 text-xs font-bold">${ficar}</button>
+      </div>
+    </div>`;
+}
+function ficarNaAgendaAnual(){
+  document.querySelectorAll('#faixaOrigem').forEach(f => f.remove());
+  historico = ['inicio'];
+  irPara('inicio', false);
+}
+
+async function abrirEventoDaUrl(){
+  const p = await lerParametrosDaUrl();
+  const id = p.evento;
+  // v1.x: ?nova=1 (cartão "Novo Evento" do Agenda Fácil) abre direto o formulário de Nova Agenda
+  if (!id && String(p.nova || '') === '1') {
+    if (p.origem === 'agendafacil') document.getElementById('v-inicio').insertAdjacentHTML('afterbegin', faixaOrigemAgendaFacil('', true));
+    novoEvento();
+    return;
+  }
+  if (!id) {
+    // Aberta pelo item "Abrir Agenda Anual" da guia lateral do Agenda Fácil: faixa de volta no Início
+    if (p.origem === 'agendafacil') document.getElementById('v-inicio').insertAdjacentHTML('afterbegin', faixaOrigemAgendaFacil('', true));
+    return;
+  }
+  const e = EVENTOS.find(x => String(x.id) === String(id));
+  if (e) {
+    abrirDetalhe(e.id);
+    if (p.origem === 'agendafacil') detalheConteudo.insertAdjacentHTML('afterbegin', faixaOrigemAgendaFacil(p.dia));
+    return;
+  }
+  toast(LIXEIRA.some(x => String(x.id) === String(id)) ? 'Esse evento está na Lixeira.' : 'Evento não encontrado.', 'erro');
+}
+
+// v1.x: avisa a casca do GitHub que o app abriu (se não chegar, a casca mostra a ajuda "O app não abriu?")
+try { if (window.top && window.top !== window) window.top.postMessage({ app: 'agendaIasd', tipo: 'carregado' }, '*'); } catch (e) {}
+
+if (MODO_LOCAL) DB = gerarMock();
+montarFiltros();
+recarregar().then(abrirEventoDaUrl);
+</script>
 </body>
 </html>
