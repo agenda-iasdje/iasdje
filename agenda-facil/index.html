@@ -3784,8 +3784,11 @@
       var aplicar = function(p) {
         p = p || {};
         if (p.aba !== "calendario") return;
-        if (/^\d{4}-\d{2}-\d{2}$/.test(p.dia || "")) { CAL_DIA = p.dia; CAL_MODO = "dia"; }
+        // v1.25: volta no modo Mês (a grade do mês), já no mês do evento e com o dia selecionado
+        if (/^\d{4}-\d{2}-\d{2}$/.test(p.dia || "")) { CAL_DIA = p.dia; CAL_MODO = "mes"; }
         switchTab("calendario");
+        // tira ?aba=&dia= do endereço: se a pessoa atualizar a página depois, o app abre normal
+        try { if (window.APP_NO_GITHUB && history.replaceState) history.replaceState(null, "", location.pathname); } catch (e) {}
       };
       try {
         var s = new URLSearchParams(location.search);
