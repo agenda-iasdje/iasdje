@@ -1704,7 +1704,8 @@
     // Coloca o meu departamento como filtro nas telas (se a opção existir no filtro)
     function aplicarFiltroMeuDepto() {
       var alvo = meuDeptoReal() || "ALL";
-      ["filter-dept-edit", "resumo-filter-dept", "escalas-filter-dept", "cal-filtro-dept"].forEach(function(id) {
+      // v1.25: o Calendário (cal-filtro-dept) não entra aqui – abre sempre em "Todos os departamentos"
+      ["filter-dept-edit", "resumo-filter-dept", "escalas-filter-dept"].forEach(function(id) {
         var el = document.getElementById(id);
         if (!el) return;
         var existe = Array.from(el.options).some(function(o) { return o.value === alvo; });
@@ -3862,11 +3863,9 @@
       sel.innerHTML = '<option value="ALL">Todos os Departamentos</option>' +
         deptos.map(function(d) { return '<option value="' + escCal(d) + '">' + escCal(d) + '</option>'; }).join("");
       sel.value = deptos.indexOf(prev) !== -1 ? prev : "ALL";
-      // 1ª vez que o calendário carrega: filtra pelo meu departamento (se ele tiver eventos na Agenda Anual)
-      if (!CAL_FILTRO_MEU_APLICADO) {
-        CAL_FILTRO_MEU_APLICADO = true;
-        if (meuDeptoReal() && deptos.indexOf(MEU_DEPTO) !== -1) sel.value = MEU_DEPTO;
-      }
+      // v1.25: o Calendário abre sempre em "Todos os departamentos" (é a agenda da igreja inteira);
+      // o "Meu departamento" continua filtrando só as telas de escala. Quem quiser, filtra aqui à mão.
+      CAL_FILTRO_MEU_APLICADO = true;
 
       renderCalendarioAnual();
     }
