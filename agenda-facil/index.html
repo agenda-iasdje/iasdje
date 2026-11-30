@@ -1878,7 +1878,7 @@
           cols.map(function(f) { return '<td>' + esc(l.porFuncao[f] || "—") + '</td>'; }).join("") +
           (temObs ? '<td class="o">' + esc(l.obs) + '</td>' : '') + '</tr>';
       }).join("");
-      var css = '@page{size:A4 ' + (cols.length > 3 ? 'landscape' : 'portrait') + ';margin:12mm}*{box-sizing:border-box}html,body{background:#fff;color-scheme:light}' +
+      var css = '@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}html,body{background:#fff;color-scheme:light}' +
         'body{font-family:Inter,Segoe UI,Arial,sans-serif;color:#0f172a;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
         '.cab{display:flex;justify-content:space-between;align-items:flex-end;background:#1E40AF;color:#fff;border-radius:8px;padding:10px 14px;margin-bottom:10px}' +
         '.cab .t{font-size:18px;font-weight:800}.cab .s{font-size:11px;color:#dbeafe}.cab .m{font-size:20px;font-weight:800;text-align:right}' +
@@ -1889,13 +1889,16 @@
         '<table><thead><tr><th>Data</th><th>Culto</th>' + cols.map(function(f) { return '<th>' + esc(f) + '</th>'; }).join("") +
         (temObs ? '<th>Observações</th>' : '') + '</tr></thead><tbody>' + corpo + '</tbody></table>' +
         '<div class="rod">Gerado em ' + new Date().toLocaleString("pt-BR") + '</div>';
-      var w = window.open("", "_blank");
-      if (!w) { alert("O navegador bloqueou a janela do PDF. Permita pop-ups para este app e tente de novo."); return; }
-      w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Escala ' + esc(q.dept) + ' - ' + MESES_SERV[q.mes] + ' ' + q.ano +
-        '</title><style>' + css + '</style></head><body>' + html + '</body></html>');
-      w.document.close();
-      w.focus();
-      setTimeout(function() { w.print(); }, 600);
+      var docPdf = '<!doctype html><html><head><meta charset="utf-8"><title>Escala ' + esc(q.dept) + ' - ' + MESES_SERV[q.mes] + ' ' + q.ano +
+        '</title><style>' + css + '</style></head><body>' + html + '</body></html>';
+      // v1.25: gera o arquivo PDF e oferece Enviar/Baixar (A4 retrato); "Imprimir" continua disponível
+      compartilharPdf({ html: docPdf, nome: "Escala " + q.dept + " - " + MESES_SERV[q.mes] + " " + q.ano, orientacao: "portrait",
+        imprimir: function() {
+          var w = window.open("", "_blank");
+          if (!w) { alert("O navegador bloqueou a janela do PDF. Permita pop-ups para este app e tente de novo."); return; }
+          w.document.write(docPdf); w.document.close(); w.focus();
+          setTimeout(function() { w.print(); }, 600);
+        } });
     }
 
     /* ===== v1.24: ROTEIRO DE REUNIÃO =====
@@ -4002,13 +4005,16 @@
         '.lista td{padding:3px 5px;border:1px solid #e2e8f0;vertical-align:top}.lista tr{page-break-inside:avoid}.nada{font-size:10px;color:#64748b;margin:2px 0}' +
         '.rod{font-size:8px;color:#94a3b8;text-align:right;margin-top:6px}' + CSS_CAB_PDF;
 
-      var w = window.open("", "_blank");
-      if (!w) { alert("O navegador bloqueou a janela do PDF. Permita pop-ups para este app e tente de novo."); return; }
-      w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>' + esc(cfg.titulo) + ' - ' + esc(cfg.nomeArquivo || "") + '</title><style>' + css + '</style></head><body>' +
-        paginas + '<div class="rod">' + esc(cfg.filtrosTxt || "") + ' · Gerado em ' + new Date().toLocaleString("pt-BR") + '</div></body></html>');
-      w.document.close();
-      w.focus();
-      setTimeout(function() { w.print(); }, 600);
+      var docPdf = '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(cfg.titulo) + ' - ' + esc(cfg.nomeArquivo || "") + '</title><style>' + css + '</style></head><body>' +
+        paginas + '<div class="rod">' + esc(cfg.filtrosTxt || "") + ' · Gerado em ' + new Date().toLocaleString("pt-BR") + '</div></body></html>';
+      // v1.25: gera o arquivo PDF (A4 paisagem, 1 mês por página) e oferece Enviar/Baixar
+      compartilharPdf({ html: docPdf, nome: "Calendário " + (cfg.nomeArquivo || ""), orientacao: "landscape",
+        imprimir: function() {
+          var w = window.open("", "_blank");
+          if (!w) { alert("O navegador bloqueou a janela do PDF. Permita pop-ups para este app e tente de novo."); return; }
+          w.document.write(docPdf); w.document.close(); w.focus();
+          setTimeout(function() { w.print(); }, 600);
+        } });
     }
 
     /* Modal de escolha do período do PDF (mês/ano ou ano inteiro) */
@@ -5887,28 +5893,26 @@
     function abrirJanelaPdfRoteiro(printContent, nomeArquivo, subtitulo, LOGO_IGREJA, LOGO_IASD) {
       LOGO_IASD = LOGO_IASD || LOGO_IASD_PDF;
       if (!LOGO_IGREJA) { var imgCab = document.querySelector("header img"); LOGO_IGREJA = imgCab ? imgCab.src : ""; }
-      (function() {
-        var printWindow = window.open('', '', 'height=700,width=900');
-        if (!printWindow) { alert("O navegador bloqueou a janela do PDF. Permita pop-ups para este app e tente de novo."); return; }
-        printWindow.document.write('<html><head><title>' + escCal(nomeArquivo) + '</title>');
-        printWindow.document.write('<script src="https://cdn.tailwindcss.com"><\/script>');
-        printWindow.document.write('<style>@page { margin: 12mm; } @media print { body, table, th, td, .cab { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } .no-print { display: none !important; } } body { font-family: Inter, sans-serif; padding: 20px; background: white; }' +
-          '.cab { display:flex; align-items:center; gap:12px; background:#1E40AF; color:#fff; border-radius:12px; padding:10px 14px; margin-bottom:14px; }' +
-          '.cab img { width:44px; height:44px; object-fit:contain; background:#1E40AF; border-radius:10px; }' +
-          '.cab .t { font-size:16px; font-weight:800; line-height:1.1; } .cab .s { font-size:11px; color:#dbeafe; }' +
-          '.cab .txt { flex:1; } .cab .iasd { width:auto; height:52px; background:#fff; border-radius:10px; padding:4px 6px; }</style>');
-        printWindow.document.write('</head><body>');
-        printWindow.document.write('<div class="cab"><img src="' + LOGO_IGREJA + '" alt=""><div class="txt"><div class="t">Igreja Adventista do Sétimo Dia · Jardim Emília</div><div class="s">' + escCal(subtitulo) + '</div></div>' +
-          (LOGO_IASD ? '<img class="iasd" src="' + LOGO_IASD + '" alt="Igreja Adventista do Sétimo Dia">' : '') + '</div>');
-        printWindow.document.write(printContent);
-        printWindow.document.write('</body></html>');
-        printWindow.document.close();
-        printWindow.focus();
-        setTimeout(function() {
-          printWindow.print();
-          printWindow.close();
-        }, 1200);
-      })();
+      var cssRot = '@page { size: A4 portrait; margin: 12mm; } @media print { body, table, th, td, .cab { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } .no-print { display: none !important; } } body { font-family: Inter, sans-serif; padding: 20px; background: white; }' +
+        '.cab { display:flex; align-items:center; gap:12px; background:#1E40AF; color:#fff; border-radius:12px; padding:10px 14px; margin-bottom:14px; }' +
+        '.cab img { width:44px; height:44px; object-fit:contain; background:#1E40AF; border-radius:10px; }' +
+        '.cab .t { font-size:16px; font-weight:800; line-height:1.1; } .cab .s { font-size:11px; color:#dbeafe; }' +
+        '.cab .txt { flex:1; } .cab .iasd { width:auto; height:52px; background:#fff; border-radius:10px; padding:4px 6px; }';
+      var docPdf = '<!doctype html><html><head><meta charset="utf-8"><title>' + escCal(nomeArquivo) + '</title>' +
+        '<script src="https://cdn.tailwindcss.com"><\/script><style>' + cssRot + '</style></head><body>' +
+        '<div class="cab"><img src="' + LOGO_IGREJA + '" alt=""><div class="txt"><div class="t">Igreja Adventista do Sétimo Dia · Jardim Emília</div><div class="s">' + escCal(subtitulo) + '</div></div>' +
+        (LOGO_IASD ? '<img class="iasd" src="' + LOGO_IASD + '" alt="Igreja Adventista do Sétimo Dia">' : '') + '</div>' +
+        printContent + '</body></html>';
+      // v1.25: gera o arquivo PDF (A4 retrato) e oferece Enviar/Baixar; "Imprimir" continua disponível
+      compartilharPdf({ html: docPdf, nome: nomeArquivo, orientacao: "portrait",
+        imprimir: function() {
+          var printWindow = window.open('', '', 'height=700,width=900');
+          if (!printWindow) { alert("O navegador bloqueou a janela do PDF. Permita pop-ups para este app e tente de novo."); return; }
+          printWindow.document.write(docPdf);
+          printWindow.document.close();
+          printWindow.focus();
+          setTimeout(function() { printWindow.print(); printWindow.close(); }, 1200);
+        } });
     }
 
     /* v1.21 – Botão ↻ do topo: lê de novo a planilha sem fechar o app (mantém a aba e o culto abertos) */
@@ -5974,6 +5978,181 @@
     } else {
       initAgendaFacilApp();
     }
+  </script>
+
+  <!-- ===== v1.25 – PDF PARA COMPARTILHAR =====
+       Antes: o botão de PDF abria a impressão do celular (a pessoa tinha que escolher "Salvar como PDF" e uma pasta).
+       Agora: o app monta o arquivo PDF sozinho (html2canvas + jsPDF) a partir da mesma página que ia para a impressão
+       e mostra "PDF pronto" com Enviar (compartilhar do celular: WhatsApp, e-mail, Drive...) e Baixar.
+       Se algo falhar, cai na impressão antiga. -->
+  <script>
+    (function () {
+      var LIBS = [
+        "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
+        "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"
+      ];
+      var libsProntas = null;
+      function carregarLibs() {
+        if (libsProntas) return libsProntas;
+        libsProntas = LIBS.reduce(function (p, src) {
+          return p.then(function () {
+            return new Promise(function (ok, erro) {
+              var s = document.createElement("script");
+              s.src = src; s.onload = ok; s.onerror = function () { erro(new Error("Não foi possível carregar o gerador de PDF (sem internet?).")); };
+              document.head.appendChild(s);
+            });
+          });
+        }, Promise.resolve());
+        libsProntas.catch(function () { libsProntas = null; });
+        return libsProntas;
+      }
+
+      // ---- janelinha "Gerando PDF..." / "PDF pronto" (estilo próprio, não depende do Tailwind) ----
+      function painel() {
+        var el = document.getElementById("pdfc-painel");
+        if (el) return el;
+        var st = document.createElement("style");
+        st.textContent =
+          "#pdfc-fundo{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9998;display:flex;align-items:flex-end;justify-content:center}" +
+          "#pdfc-painel{background:#fff;color:#0f172a;width:100%;max-width:460px;border-radius:20px 20px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));" +
+          "font:14px/1.4 Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;box-shadow:0 -10px 30px rgba(0,0,0,.25)}" +
+          "@media(min-width:640px){#pdfc-fundo{align-items:center}#pdfc-painel{border-radius:20px}}" +
+          "#pdfc-painel .t{font-size:16px;font-weight:800;display:flex;align-items:center;gap:8px}#pdfc-painel .s{font-size:12px;color:#64748b;margin-top:4px;word-break:break-word}" +
+          "#pdfc-painel .b{display:grid;gap:8px;margin-top:16px}#pdfc-painel button,#pdfc-painel a{display:flex;align-items:center;justify-content:center;gap:8px;padding:13px;border-radius:14px;" +
+          "font-weight:800;font-size:14px;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a;text-decoration:none;cursor:pointer}" +
+          "#pdfc-painel .env{background:#16a34a;border-color:#16a34a;color:#fff}#pdfc-painel .bx{background:#1E40AF;border-color:#1E40AF;color:#fff}" +
+          "#pdfc-painel .gir{width:18px;height:18px;border:3px solid #cbd5e1;border-top-color:#1E40AF;border-radius:50%;animation:pdfcg 1s linear infinite}@keyframes pdfcg{to{transform:rotate(360deg)}}";
+        document.head.appendChild(st);
+        var f = document.createElement("div"); f.id = "pdfc-fundo";
+        f.innerHTML = '<div id="pdfc-painel"></div>';
+        f.addEventListener("click", function (ev) { if (ev.target === f && !f.dataset.ocupado) fecharPainelPdf(); });
+        document.body.appendChild(f);
+        return document.getElementById("pdfc-painel");
+      }
+      window.fecharPainelPdf = function () {
+        var f = document.getElementById("pdfc-fundo");
+        if (f) f.remove();
+        if (window.__pdfcUrl) { try { URL.revokeObjectURL(window.__pdfcUrl); } catch (e) {} window.__pdfcUrl = null; }
+      };
+      function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+      /* Transforma um pedaço da página em imagem.
+         1º tenta o modo "foreignObject" (o próprio navegador desenha o texto: espaços entre palavras corretos);
+         se o aparelho não deixar (alguns iPhones antigos), usa o modo normal. Depois corta o branco do fim. */
+      function capturar(el, largura) {
+        var base = { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: largura };
+        var fo = Object.assign({}, base, { foreignObjectRendering: true });
+        return window.html2canvas(el, fo)
+          .then(function (cv) { cv.getContext("2d").getImageData(0, 0, 1, 1); return cv; })   // testa se a imagem pode ser lida
+          .catch(function () { return window.html2canvas(el, base); })
+          .then(cortarBrancoFinal);
+      }
+      function cortarBrancoFinal(cv) {
+        try {
+          var ctx = cv.getContext("2d"), w = cv.width, h = cv.height, passo = 8;
+          var dados = ctx.getImageData(0, 0, w, h).data, ultima = 0;
+          for (var y = h - 1; y >= 0 && !ultima; y--) {
+            for (var x = 0; x < w; x += passo) {
+              var i = (y * w + x) * 4;
+              if (dados[i] < 245 || dados[i + 1] < 245 || dados[i + 2] < 245) { ultima = y; break; }
+            }
+          }
+          var novaAltura = Math.min(h, ultima + 40);   // uma pequena margem depois do último conteúdo
+          if (novaAltura >= h - 4 || novaAltura < 10) return cv;
+          var c2 = document.createElement("canvas"); c2.width = w; c2.height = novaAltura;
+          c2.getContext("2d").drawImage(cv, 0, 0);
+          return c2;
+        } catch (e) { return cv; }
+      }
+
+      // ---- monta o PDF: página HTML completa -> iframe escondido -> imagem -> páginas A4 ----
+      function gerarPdf(html, orientacao) {
+        var paisagem = orientacao === "landscape";
+        var largura = paisagem ? 1123 : 794;   // A4 a 96 dpi
+        return carregarLibs().then(function () {
+          return new Promise(function (ok, erro) {
+            var fr = document.createElement("iframe");
+            fr.setAttribute("aria-hidden", "true");
+            fr.style.cssText = "position:fixed;left:-10000px;top:0;width:" + largura + "px;height:1200px;border:0;opacity:0;pointer-events:none";
+            // o que só servia para a impressão: some no PDF (ex.: duração e andamento do roteiro)
+            html = html.replace(/<\/head>/i, "<style>.no-print{display:none!important}html,body{background:#fff!important}</style></head>");
+            fr.srcdoc = html;
+            fr.onload = function () {
+              setTimeout(function () {   // tempo para Tailwind/fontes/imagens da página
+                var doc = fr.contentDocument, jsPDF = window.jspdf.jsPDF;
+                var pdf = new jsPDF({ orientation: paisagem ? "landscape" : "portrait", unit: "mm", format: "a4", compress: true });
+                var pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 8;
+                var areaW = pw - 2 * m, areaH = ph - 2 * m;
+                var blocos = Array.prototype.slice.call(doc.querySelectorAll(".pag"));
+                if (!blocos.length) blocos = [doc.body];
+                var primeira = true;
+                var seq = blocos.reduce(function (p, el) {
+                  return p.then(function () {
+                    // cada página (.pag, ex.: um mês do calendário) é desenhada sozinha, no topo, com as outras escondidas
+                    if (blocos.length > 1) blocos.forEach(function (b) { b.style.display = b === el ? "" : "none"; });
+                    return capturar(el, largura)
+                      .then(function (cv) {
+                        var mmPorPx = areaW / cv.width, alturaPagPx = Math.floor(areaH / mmPorPx), y = 0;
+                        // passou só um pouco da folha (até 60%): encolhe para caber numa página, em vez de cortar
+                        if (cv.height > alturaPagPx && cv.height <= alturaPagPx * 1.6) {
+                          var esc = alturaPagPx / cv.height, wImg = areaW * esc;
+                          if (!primeira) pdf.addPage();
+                          primeira = false;
+                          pdf.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", m + (areaW - wImg) / 2, m, wImg, areaH);
+                          return;
+                        }
+                        while (y < cv.height) {
+                          var h = Math.min(alturaPagPx, cv.height - y);
+                          var c2 = document.createElement("canvas"); c2.width = cv.width; c2.height = h;
+                          c2.getContext("2d").drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+                          if (!primeira) pdf.addPage();
+                          primeira = false;
+                          pdf.addImage(c2.toDataURL("image/jpeg", 0.92), "JPEG", m, m, areaW, h * mmPorPx);
+                          y += h;
+                        }
+                      });
+                  });
+                }, Promise.resolve());
+                seq.then(function () { var b = pdf.output("blob"); fr.remove(); ok({ blob: b, paginas: pdf.getNumberOfPages() }); },
+                         function (e) { fr.remove(); erro(e); });
+              }, /cdn\.tailwindcss\.com/.test(html) ? 1800 : 500);
+            };
+            document.body.appendChild(fr);
+          });
+        });
+      }
+
+      /* Uso: compartilharPdf({ html: "<!doctype html>...", nome: "Roteiro Sábado 05-12-2026", orientacao: "portrait"|"landscape",
+                                imprimir: function () { ...impressão antiga, se der erro... } }) */
+      window.compartilharPdf = function (o) {
+        var nome = String(o.nome || "documento").replace(/[\\/:*?"<>|]+/g, "-").trim() + ".pdf";
+        var p = painel(); document.getElementById("pdfc-fundo").dataset.ocupado = "1";
+        p.innerHTML = '<div class="t"><span class="gir"></span>Gerando o PDF...</div><div class="s">' + esc(nome) + '</div>';
+        gerarPdf(o.html, o.orientacao).then(function (r) {
+          var arquivo = new File([r.blob], nome, { type: "application/pdf" });
+          var url = URL.createObjectURL(r.blob); window.__pdfcUrl = url;
+          var podeEnviar = !!(navigator.canShare && navigator.canShare({ files: [arquivo] }));
+          delete document.getElementById("pdfc-fundo").dataset.ocupado;
+          p.innerHTML = '<div class="t">✅ PDF pronto</div><div class="s">' + esc(nome) + ' · ' + r.paginas + (r.paginas > 1 ? ' páginas' : ' página') + '</div>' +
+            '<div class="b">' +
+              (podeEnviar ? '<button type="button" class="env" id="pdfc-enviar">📤 Enviar (WhatsApp, e-mail...)</button>' : '') +
+              '<a class="bx" href="' + url + '" download="' + esc(nome) + '">⬇️ Baixar no celular</a>' +
+              (o.imprimir ? '<button type="button" id="pdfc-imprimir">🖨️ Imprimir</button>' : '') +
+              '<button type="button" onclick="fecharPainelPdf()">Fechar</button>' +
+            '</div>';
+          var be = document.getElementById("pdfc-enviar");
+          if (be) be.onclick = function () {
+            navigator.share({ files: [arquivo], title: nome.replace(/\.pdf$/, "") }).then(fecharPainelPdf, function () {});
+          };
+          var bi = document.getElementById("pdfc-imprimir");
+          if (bi) bi.onclick = function () { fecharPainelPdf(); o.imprimir(); };
+        }).catch(function (e) {
+          console.error(e);
+          fecharPainelPdf();
+          if (o.imprimir && confirm("Não foi possível montar o PDF aqui (" + (e && e.message ? e.message : e) + ").\nAbrir a impressão do celular no lugar?")) o.imprimir();
+        });
+      };
+    })();
   </script>
 </body>
 </html>
