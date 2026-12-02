@@ -1393,6 +1393,8 @@
           linhas: (r.roteiro || []).map(function(l) { return { idItem: l.idItem, hora: l.hora, bloco: l.bloco, atividade: l.atividade, departamento: l.departamento, responsavel: l.responsavel }; }) };
       }).sort(function(a, b) { return a.data.localeCompare(b.data); });
       MODELOS_REUNIAO = dados.modelosReuniao || {};
+      // v1.26: lista de músicas (TB_LISTA_MUSICAS); a sugestão é montada na 1ª vez que alguém toca num campo de música
+      if (dados.listaMusicas) { LISTA_MUSICAS = dados.listaMusicas; LISTA_MUSICAS_PRONTA = false; }
       if (MODO_ROTEIRO === "reuniao") renderReuniao();
       if (dados.cultosArquivados) CULTOS_ARQUIVADOS = dados.cultosArquivados.map(function(a) {
         var p = String(a.data || '').split('/');
@@ -2822,6 +2824,96 @@
       if (curto[0].length >= 3 && curto.every(function(p) { return longo.indexOf(p) !== -1; })) return "provavel";
       return "";
     }
+
+    /* ===== v1.26: MÚSICAS – sugestão de títulos (aba TB_LISTA_MUSICAS) e aviso de música repetida =====
+       Vale para todo campo "Nome da Música" (classe m-title): escala avulsa, Escalar por mês e edição.
+       - Ao digitar, o celular sugere títulos da lista (com a coleção: Novo Hinário, CD Jovem...). Não obriga a escolher.
+       - Embaixo do campo aparece em que cultos essa música já foi usada nas últimas 8 semanas ou já está escalada. */
+    var LISTA_MUSICAS = {};    // vem do Codigo.gs: { "Novo Hinário": [títulos], ... }
+    var LISTA_MUSICAS_PRONTA = false;
+    function normMusica(s) {
+      return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+        .replace(/^\s*(hino\s*)?n?[ºo°.]?\s*\d+\s*[-–—.:)]\s*/, "")   // tira "74 - ", "Hino 74 -", "nº 74."
+        .replace(/[^a-z0-9]+/g, " ").trim();
+    }
+    function montarListaMusicas() {
+      var dl = document.getElementById("lista-musicas");
+      if (!dl) { dl = document.createElement("datalist"); dl.id = "lista-musicas"; document.body.appendChild(dl); }
+      var porTitulo = {}, ordem = [];
+      Object.keys(LISTA_MUSICAS || {}).forEach(function(col) {
+        (LISTA_MUSICAS[col] || []).forEach(function(t) {
+          var k = normMusica(t);
+          if (!k) return;
+          if (!porTitulo[k]) { porTitulo[k] = { titulo: t, cols: [] }; ordem.push(k); }
+          if (porTitulo[k].cols.indexOf(col) === -1) porTitulo[k].cols.push(col);
+        });
+      });
+      ordem.sort(function(a, b) { return porTitulo[a].titulo.localeCompare(porTitulo[b].titulo, "pt-BR"); });
+      dl.innerHTML = ordem.map(function(k) {
+        return '<option value="' + escCal(porTitulo[k].titulo) + '" label="' + escCal(porTitulo[k].cols.join(" · ")) + '"></option>';
+      }).join("");
+      LISTA_MUSICAS_PRONTA = ordem.length > 0;   // sem lista (ex.: demonstração), não marca nada como "fora da lista"
+    }
+    // Onde cada música aparece nas escalas carregadas: { chaveNormalizada: [{ data:"aaaa-mm-dd", tipo }] }
+    function usosDasMusicas() {
+      var mapa = {};
+      CULTOS.forEach(function(c) {
+        Object.keys(c.escalas || {}).forEach(function(k) {
+          var e = c.escalas[k]; if (!e) return;
+          var titulos = [];
+          (e.respList || []).forEach(function(r) {
+            var h = r.hinos || {};
+            ["hino1", "hino2", "hino3", "hino4", "hinoOfertas"].forEach(function(f) { if (h[f]) titulos.push(h[f]); });
+          });
+          (e.musics || []).forEach(function(m) { if (m.title) titulos.push(m.title); });
+          titulos.forEach(function(t) { marcar(c, t); });
+        });
+        // linhas de hino do roteiro (o nome do hino fica na atividade da linha)
+        (c.customRoteiroRows || []).forEach(function(r) {
+          if (/^HINO/i.test(String(r.regraHino || "")) && r.ativ && !/^hino\s*-?\s*$/i.test(r.ativ)) marcar(c, r.ativ);
+        });
+      });
+      function marcar(c, t) {
+        var n = normMusica(t); if (!n || n.length < 3) return;
+        var lista = mapa[n] = mapa[n] || [];
+        if (!lista.some(function(u) { return u.data === c.data; })) lista.push({ data: c.data, tipo: c.tipoCulto || c.tipo || "" });
+      }
+      return mapa;
+    }
+    function avisarMusicaRepetida(inp) {
+      var caixa = inp.parentNode, aviso = caixa.querySelector(".m-aviso");
+      if (!aviso) { aviso = document.createElement("div"); aviso.className = "m-aviso text-[10px] leading-snug mt-1"; caixa.appendChild(aviso); }
+      var n = normMusica(inp.value);
+      if (n.length < 3) { aviso.innerHTML = ""; return; }
+      var hoje = isoParaDataCal(hojeISOCal()), limite = new Date(hoje); limite.setDate(limite.getDate() - 56);
+      var usos = (usosDasMusicas()[n] || []).filter(function(u) { return isoParaDataCal(u.data) >= limite; })
+        .sort(function(a, b) { return a.data.localeCompare(b.data); });
+      var hojeIso = hojeISOCal();
+      if (!usos.length) {
+        // título fora da lista: só um lembrete discreto (pode ser música nova, não é erro)
+        var naLista = LISTA_MUSICAS_PRONTA && Array.prototype.some.call(document.getElementById("lista-musicas").options, function(o) { return normMusica(o.value) === n; });
+        aviso.innerHTML = naLista ? '<span class="text-emerald-700"><i class="fa-solid fa-check mr-1"></i>Não foi usada nas últimas 8 semanas.</span>'
+          : (LISTA_MUSICAS_PRONTA ? '<span class="text-slate-400">Fora da lista de músicas.</span>' : '');
+        return;
+      }
+      var fmt = function(u) { return u.data.slice(8, 10) + "/" + u.data.slice(5, 7) + (u.tipo ? " (" + escCal(u.tipo.replace(/^Culto de /, "")) + ")" : ""); };
+      var antes = usos.filter(function(u) { return u.data < hojeIso; }), depois = usos.filter(function(u) { return u.data >= hojeIso; });
+      aviso.innerHTML = '<span class="text-amber-700 font-semibold"><i class="fa-solid fa-triangle-exclamation mr-1"></i>' +
+        (antes.length ? 'Usada em ' + antes.map(fmt).join(", ") : '') + (antes.length && depois.length ? ' · ' : '') +
+        (depois.length ? 'já escalada para ' + depois.map(fmt).join(", ") : '') + '</span>';
+    }
+    document.addEventListener("focusin", function(ev) {
+      var t = ev.target;
+      if (!t || !t.classList || !t.classList.contains("m-title")) return;
+      if (!LISTA_MUSICAS_PRONTA) montarListaMusicas();
+      t.setAttribute("list", "lista-musicas");
+      t.setAttribute("autocomplete", "off");
+      avisarMusicaRepetida(t);
+    });
+    document.addEventListener("input", function(ev) {
+      var t = ev.target;
+      if (t && t.classList && t.classList.contains("m-title")) avisarMusicaRepetida(t);
+    });
 
     /* Sugestão de nomes (datalist): ao digitar, o celular sugere nomes sem obrigar a escolher de uma lista.
        Ordem: 1º quem já foi escalado (TB_ESCALAS inteira, os mais usados primeiro),
