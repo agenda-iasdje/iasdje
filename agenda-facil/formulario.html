@@ -58,7 +58,7 @@
         </label>
         <label class="block">
           <span class="lbl">Função <span class="obrig">*</span></span>
-          <select id="funcao" class="inp" onchange="atualizarDiaInfo()"></select>
+          <select id="funcao" class="inp" onchange="renderCalendario(); atualizarDiaInfo()"></select>
         </label>
         <div>
           <span class="lbl">Anexo <span class="text-slate-400 normal-case font-semibold">(opcional · até 10 MB)</span></span>
@@ -83,8 +83,8 @@
         <div id="grade" class="grid grid-cols-7 gap-1.5"></div>
         <div class="flex flex-wrap gap-x-4 gap-y-1 justify-center mt-3 text-[11px] text-slate-600">
           <span><i class="fa-solid fa-square text-emerald-200 mr-1"></i>Livre</span>
-          <span><i class="fa-solid fa-square text-amber-200 mr-1"></i>Parcialmente ocupada</span>
-          <span><i class="fa-solid fa-square text-red-200 mr-1"></i>Ocupada</span>
+          <span><i class="fa-solid fa-square text-amber-200 mr-1"></i>Parcialmente ocupada (outras funções)</span>
+          <span><i class="fa-solid fa-square text-red-200 mr-1"></i>Ocupada (a sua função já tem alguém)</span>
           <span><i class="fa-regular fa-square text-slate-300 mr-1"></i>Sem culto</span>
         </div>
         <div id="dia-info" class="hidden mt-3 rounded-2xl px-4 py-3 text-sm"></div>
@@ -164,7 +164,7 @@
         var nomes = {}; pre.forEach(function(f) { nomes[f] = f === "Equipe de Louvor" ? "Ana Paula, Bruno Lima" : "Carla Mendes"; });
         datas.push({ data: iso, tipo: w === 6 ? "Culto de Sábado" : (w === 0 ? "Culto de Domingo" : "Culto de Quarta-Feira"), preenchidas: pre, nomes: nomes, status: !pre.length ? "livre" : (pre.length >= 2 ? "ocupada" : "parcial") });
       }
-      DEMO_DADOS = { dept: DEPT || "Ministério da Música", funcoes: ["Equipe de Louvor", "Mensagem Musical"], datas: datas };
+      DEMO_DADOS = { dept: DEPT || "Ministério da Música", funcoes: ["Pregação", "Oração Inicial", "Equipe de Louvor", "Mensagem Musical", "Outra Função"], datas: datas };
     }
     return new Promise(function(ok, falha) {
       setTimeout(function() {
@@ -188,6 +188,12 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function(c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function isoData(iso) { var p = iso.split("-"); return new Date(+p[0], p[1] - 1, +p[2]); }
   function hojeIso() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  // cor do dia segue a função escolhida: vermelho = a função já tem alguém; amarelo = só outras funções do departamento
+  function statusDia(x) {
+    if (!x.preenchidas.length) return "livre";
+    var f = document.getElementById("funcao").value;
+    return f && x.preenchidas.indexOf(f) !== -1 ? "ocupada" : "parcial";
+  }
   function porData(iso) { return (DADOS.datas || []).filter(function(x) { return x.data === iso; })[0] || null; }
 
   function carregar(manterSelecao) {
@@ -227,9 +233,9 @@
     for (var i = 0; i < ini; i++) html += "<div></div>";
     for (var d = 1; d <= dias; d++) {
       var iso = ano + "-" + ("0" + (mes + 1)).slice(-2) + "-" + ("0" + d).slice(-2), x = porData(iso);
-      var rot = x ? { livre: "livre", parcial: "parcial", ocupada: "ocupada" }[x.status] : "";
+      var st = x ? statusDia(x) : "", rot = st;
       html += x
-        ? '<button type="button" onclick="escolherDia(\'' + iso + '\')" class="dia ' + x.status + (iso === SEL ? " sel" : "") + (iso === hoje ? " hoje" : "") + '" title="' + esc(x.tipo) + '">' + d + '<small>' + rot + '</small></button>'
+        ? '<button type="button" onclick="escolherDia(\'' + iso + '\')" class="dia ' + st + (iso === SEL ? " sel" : "") + (iso === hoje ? " hoje" : "") + '" title="' + esc(x.tipo) + '">' + d + '<small>' + rot + '</small></button>'
         : '<div class="dia sem' + (iso === hoje ? " hoje" : "") + '">' + d + '</div>';
     }
     document.getElementById("grade").innerHTML = html;
@@ -249,7 +255,7 @@
     else txt += '<div class="text-xs mt-1">Nenhuma função do departamento escalada ainda.</div>';
     if (func && x.preenchidas.indexOf(func) !== -1) txt += '<div class="text-xs font-bold mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>A função "' + esc(func) + '" já tem alguém nesta data.</div>';
     box.innerHTML = txt;
-    box.className = "mt-3 rounded-2xl px-4 py-3 text-sm " + cores[x.status];
+    box.className = "mt-3 rounded-2xl px-4 py-3 text-sm " + cores[statusDia(x)];
   }
 
   function escolheuAnexo() {
