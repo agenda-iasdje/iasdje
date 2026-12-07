@@ -3014,6 +3014,49 @@
       document.getElementById("sug-botoes").innerHTML = botoes;
       m.classList.remove("hidden");
     }
+    /* erros do ✨ Sugerir: mensagem organizada (o que houve + como resolver). config=true: vale para o app todo, não adianta tentar outro culto */
+    function erroSugInfo(e) {
+      var msg = String(e && e.message ? e.message : e || "");
+      var P = { cor: "red", icone: "fa-circle-exclamation", config: false, passos: null, quem: "" };
+      if (/permiss|UrlFetchApp|external_request|authoriz/i.test(msg)) {
+        P.titulo = "A sugestão por IA ainda não foi liberada neste app";
+        P.texto = "Não é preciso fazer nada no seu celular. O administrador do app libera uma única vez, e depois funciona para todos os usuários.";
+        P.quem = "Como liberar (administrador)";
+        P.passos = ["Abra o projeto <b>Agenda Fácil</b> no editor do Apps Script.", "No seletor de funções, escolha <b>testarSugestaoMusicas</b> e clique em <b>Executar</b>.", "Clique em <b>Revisar permissões</b> e escolha a conta dona do app.", "Se aparecer \"O Google não verificou este app\", clique em <b>Avançado</b> e depois em <b>Acessar (não seguro)</b>.", "Clique em <b>Permitir</b>. Pronto: vale na hora para todos."];
+        P.cor = "amber"; P.icone = "fa-lock"; P.config = true;
+      } else if (/GEMINI_API_KEY|chave do Gemini|API key not valid|API_KEY_INVALID|PERMISSION_DENIED/i.test(msg)) {
+        P.titulo = "A chave da IA não está configurada ou não é válida";
+        P.texto = "O administrador do app precisa conferir a chave do Gemini.";
+        P.quem = "Como resolver (administrador)";
+        P.passos = ["Gere uma chave em <b>aistudio.google.com</b> (Get API key).", "No Apps Script, abra <b>Configurações do projeto → Propriedades do script</b>.", "Cole a chave na propriedade <b>GEMINI_API_KEY</b> e salve."];
+        P.cor = "amber"; P.icone = "fa-key"; P.config = true;
+      } else if (/no longer available|is not found|Gemini \(404\)/i.test(msg)) {
+        P.titulo = "O modelo de IA usado pelo app foi desativado pelo Google";
+        P.texto = "O administrador do app precisa atualizar o modelo.";
+        P.quem = "Como resolver (administrador)";
+        P.passos = ["Em <b>Propriedades do script</b>, apague a propriedade <b>GEMINI_MODEL</b>, se ela existir.", "Se o erro continuar, atualize o <b>Código.gs</b> para a versão mais nova e publique uma <b>Nova versão</b>."];
+        P.cor = "amber"; P.icone = "fa-robot"; P.config = true;
+      } else if (/Gemini \(429\)|quota|RESOURCE_EXHAUSTED|rate limit/i.test(msg)) {
+        P.titulo = "A IA atingiu o limite de uso por agora";
+        P.texto = "O plano gratuito do Gemini tem um limite por minuto e por dia. Espere alguns minutos e toque em tentar de novo.";
+        P.icone = "fa-hourglass-half"; P.cor = "amber"; P.config = true;
+      } else {
+        P.titulo = "Não foi possível sugerir agora";
+        P.texto = "Verifique a internet e tente de novo. Se continuar, avise o administrador do app.";
+      }
+      P.detalhe = msg;
+      return P;
+    }
+    function erroSugHtml(e) {
+      var P = erroSugInfo(e), c = P.cor === "amber" ? { box: "bg-amber-50 border-amber-200", tit: "text-amber-900", txt: "text-amber-800", ic: "text-amber-500" } : { box: "bg-red-50 border-red-200", tit: "text-red-900", txt: "text-red-800", ic: "text-red-500" };
+      return '<div class="rounded-xl border ' + c.box + ' p-3 text-left">' +
+        '<div class="flex gap-2.5"><i class="fa-solid ' + P.icone + ' ' + c.ic + ' mt-0.5"></i><div class="flex-1 min-w-0">' +
+          '<div class="text-sm font-extrabold ' + c.tit + '">' + P.titulo + '</div>' +
+          '<div class="text-xs ' + c.txt + ' mt-1 leading-relaxed">' + P.texto + '</div>' +
+          (P.passos ? '<details class="mt-2"><summary class="text-xs font-bold ' + c.tit + ' cursor-pointer">' + P.quem + '</summary><ol class="list-decimal ml-4 mt-1.5 space-y-1 text-xs ' + c.txt + '">' + P.passos.map(function(p) { return '<li>' + p + '</li>'; }).join("") + '</ol></details>' : '') +
+          '<details class="mt-1.5"><summary class="text-[11px] text-slate-500 cursor-pointer">Detalhe técnico</summary><div class="text-[11px] text-slate-500 mt-1 break-words">' + escCal(P.detalhe) + '</div></details>' +
+        '</div></div></div>';
+    }
     function fecharModalSug() { var m = document.getElementById("modal-sug"); if (m) m.classList.add("hidden"); }
     function pedirSugestaoMusicas() {
       var est = SUG_ESTADO; if (!est) return;
@@ -3029,7 +3072,7 @@
         renderSugestao();
       }).withFailureHandler(function(e) {
         btn.disabled = false; btn.textContent = "✨ Tentar de novo";
-        box.innerHTML = '<p class="text-sm text-red-600">Não foi possível sugerir: ' + escCal(e && e.message ? e.message : e) + '</p>';
+        box.innerHTML = erroSugHtml(e);
       }).sugerirMusicas({ data: ctx.data, tipoCulto: ctx.tipoCulto, tema: ctx.tema, slots: ctx.slots });
     }
     function tituloSugerido(o) { return (o.numero ? o.numero + " - " : "") + o.titulo; }
@@ -3099,7 +3142,8 @@
     function rodarSugestaoMes() {
       var est = SUG_MES; if (!est || est.rodando) return;
       if (!temServidor()) { document.getElementById("sug-resultado").insertAdjacentHTML("afterbegin", '<p class="text-sm text-amber-700">Disponível só no app publicado.</p>'); return; }
-      est.rodando = true;
+      est.rodando = true; est.erroGeral = null;
+      est.cultos.forEach(function(c) { if (!c.res) c.erro = ""; });
       document.getElementById("sug-botoes").innerHTML = botoesSugestaoMes();
       var i = 0;
       (function proximo() {
@@ -3115,7 +3159,10 @@
           c.slots.forEach(function(s) { if (r.sugestoes[s] && r.sugestoes[s][0]) c.escolha[s] = 0; });
           i++; proximo();
         }).withFailureHandler(function(e) {
-          c.carregando = false; c.erro = (e && e.message) ? e.message : String(e);
+          c.carregando = false;
+          // erro de configuração (permissão, chave, modelo, limite): vale para todos os cultos; para aqui com uma mensagem só
+          if (erroSugInfo(e).config) { est.erroGeral = e; i = est.cultos.length; proximo(); return; }
+          c.erro = (e && e.message) ? e.message : String(e);
           i++; proximo();
         }).sugerirMusicas({ data: c.data, tipoCulto: c.tipoCulto, tema: "", slots: c.slots, evitar: musicasEscolhidasNoMes() });
       })();
@@ -3125,12 +3172,12 @@
     }
     function renderSugestaoMes() {
       var box = document.getElementById("sug-resultado"); if (!box || !SUG_MES) return;
-      box.innerHTML = SUG_MES.cultos.map(function(c, ci) {
+      box.innerHTML = (SUG_MES.erroGeral ? erroSugHtml(SUG_MES.erroGeral) : "") + SUG_MES.cultos.map(function(c, ci) {
         var d = c.data.split("-"), dia = DIAS_SERV[isoParaDataCal(c.data).getDay()];
         var corpo;
         if (c.carregando) corpo = '<div class="text-xs text-slate-500"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Escolhendo músicas...</div>';
-        else if (c.erro) corpo = '<div class="text-xs text-red-600">Não foi possível sugerir: ' + escCal(c.erro) + '</div>';
-        else if (!c.res) corpo = '<div class="text-xs text-slate-400">Aguardando...</div>';
+        else if (c.erro) corpo = '<div class="mt-1.5">' + erroSugHtml(c.erro) + '</div>';
+        else if (!c.res) corpo = '<div class="text-xs text-slate-400">' + (SUG_MES.erroGeral ? 'Não sugerido.' : 'Aguardando...') + '</div>';
         else corpo = c.slots.map(function(s) {
           var ops = c.res.sugestoes[s] || [];
           return '<label class="block mt-1.5"><span class="block text-[11px] font-bold text-violet-800">' + SUG_ROTULO[s] + '</span>' +
