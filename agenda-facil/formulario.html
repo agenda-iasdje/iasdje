@@ -84,7 +84,7 @@
         <div class="flex flex-wrap gap-x-4 gap-y-1 justify-center mt-3 text-[11px] text-slate-600">
           <span><i class="fa-solid fa-square text-emerald-200 mr-1"></i>Livre</span>
           <span><i class="fa-solid fa-square text-amber-200 mr-1"></i>Parcialmente ocupada (outras funções)</span>
-          <span><i class="fa-solid fa-square text-red-200 mr-1"></i>Ocupada (a sua função já tem alguém)</span>
+          <span><i class="fa-solid fa-square text-red-200 mr-1"></i>Ocupada (a sua função já está completa)</span>
           <span><i class="fa-regular fa-square text-slate-300 mr-1"></i>Sem culto</span>
         </div>
         <div id="dia-info" class="hidden mt-3 rounded-2xl px-4 py-3 text-sm"></div>
@@ -161,8 +161,8 @@
         if (w !== 0 && w !== 3 && w !== 6) continue;
         var iso = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
         var r = (i * 7) % 5, pre = r === 0 ? ["Equipe de Louvor", "Mensagem Musical"] : (r === 1 ? ["Equipe de Louvor"] : []);
-        var nomes = {}; pre.forEach(function(f) { nomes[f] = f === "Equipe de Louvor" ? "Ana Paula, Bruno Lima" : "Carla Mendes"; });
-        datas.push({ data: iso, tipo: w === 6 ? "Culto de Sábado" : (w === 0 ? "Culto de Domingo" : "Culto de Quarta-Feira"), preenchidas: pre, nomes: nomes, status: !pre.length ? "livre" : (pre.length >= 2 ? "ocupada" : "parcial") });
+        var nomes = {}, qtd = {}; pre.forEach(function(f) { nomes[f] = f === "Equipe de Louvor" ? "Ana Paula, Bruno Lima" : "Carla Mendes"; qtd[f] = f === "Equipe de Louvor" ? 2 : 1; });
+        datas.push({ data: iso, tipo: w === 6 ? "Culto de Sábado" : (w === 0 ? "Culto de Domingo" : "Culto de Quarta-Feira"), preenchidas: pre, nomes: nomes, qtd: qtd, vagas: { "Equipe de Louvor": w === 6 ? 4 : 2 }, status: !pre.length ? "livre" : "parcial" });
       }
       DEMO_DADOS = { dept: DEPT || "Ministério da Música", funcoes: ["Pregação", "Oração Inicial", "Equipe de Louvor", "Mensagem Musical", "Outra Função"], datas: datas };
     }
@@ -171,7 +171,7 @@
         if (fn === "formularioDados") return ok(JSON.parse(JSON.stringify(DEMO_DADOS)));
         if (fn === "enviarEscalaFormulario") {
           var p = args[0], d = DEMO_DADOS.datas.filter(function(x) { return x.data === p.data; })[0];
-          if (d) { d.nomes = d.nomes || {}; d.nomes[p.funcao] = d.nomes[p.funcao] ? d.nomes[p.funcao] + ", " + p.nome : p.nome; }
+          if (d) { d.nomes = d.nomes || {}; d.nomes[p.funcao] = d.nomes[p.funcao] ? d.nomes[p.funcao] + ", " + p.nome : p.nome; d.qtd = d.qtd || {}; d.qtd[p.funcao] = (d.qtd[p.funcao] || 0) + 1; }
           if (d && d.preenchidas.indexOf(p.funcao) === -1) { d.preenchidas.push(p.funcao); d.status = d.preenchidas.length >= DEMO_DADOS.funcoes.length ? "ocupada" : "parcial"; }
           var sab = d && /s[aá]b/i.test(d.tipo);
           return ok({ ok: true, data: p.data, tipo: d ? d.tipo : "", funcao: p.funcao, inicio: sab ? "09:00" : "19:30", fim: sab ? "12:15" : "20:45" });
@@ -192,8 +192,12 @@
   function statusDia(x) {
     if (!x.preenchidas.length) return "livre";
     var f = document.getElementById("funcao").value;
-    return f && x.preenchidas.indexOf(f) !== -1 ? "ocupada" : "parcial";
+    return f && funcaoCompleta(x, f) ? "ocupada" : "parcial";
   }
+  // vagas: quantas pessoas a função comporta no dia (Equipe de Louvor: 2, e 4 aos sábados); demais = 1
+  function vagasDe(x, f) { return (x.vagas && x.vagas[f]) || 1; }
+  function qtdDe(x, f) { return (x.qtd && x.qtd[f]) || (x.preenchidas.indexOf(f) !== -1 ? 1 : 0); }
+  function funcaoCompleta(x, f) { return qtdDe(x, f) >= vagasDe(x, f); }
   function porData(iso) { return (DADOS.datas || []).filter(function(x) { return x.data === iso; })[0] || null; }
 
   function carregar(manterSelecao) {
@@ -250,10 +254,11 @@
     if (x.preenchidas.length) {
       // quem já está confirmado em cada função
       txt += '<div class="text-xs mt-2 font-bold">Já confirmados neste dia:</div><ul class="text-xs mt-1 space-y-0.5">' +
-        x.preenchidas.map(function(f) { var n = (x.nomes || {})[f]; return '<li><i class="fa-solid fa-user-check mr-1 opacity-70"></i>' + esc(f) + (n ? ': <b>' + esc(n) + '</b>' : '') + '</li>'; }).join("") + '</ul>';
+        x.preenchidas.map(function(f) { var n = (x.nomes || {})[f], v = vagasDe(x, f); return '<li><i class="fa-solid fa-user-check mr-1 opacity-70"></i>' + esc(f) + (v > 1 ? ' (' + qtdDe(x, f) + ' de ' + v + ')' : '') + (n ? ': <b>' + esc(n) + '</b>' : '') + '</li>'; }).join("") + '</ul>';
     }
     else txt += '<div class="text-xs mt-1">Nenhuma função do departamento escalada ainda.</div>';
-    if (func && x.preenchidas.indexOf(func) !== -1) txt += '<div class="text-xs font-bold mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>A função "' + esc(func) + '" já tem alguém nesta data.</div>';
+    if (func && funcaoCompleta(x, func)) txt += '<div class="text-xs font-bold mt-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>' + (vagasDe(x, func) > 1 ? 'A função "' + esc(func) + '" já está completa nesta data (' + qtdDe(x, func) + ' de ' + vagasDe(x, func) + ').' : 'A função "' + esc(func) + '" já tem alguém nesta data.') + '</div>';
+    else if (func && vagasDe(x, func) > 1) txt += '<div class="text-xs font-bold mt-1"><i class="fa-solid fa-users mr-1"></i>"' + esc(func) + '": ' + qtdDe(x, func) + ' de ' + vagasDe(x, func) + ' vagas preenchidas. Ainda dá para entrar.</div>';
     box.innerHTML = txt;
     box.className = "mt-3 rounded-2xl px-4 py-3 text-sm " + cores[statusDia(x)];
   }
@@ -290,7 +295,7 @@
     if (!func) return mostrarErro("Escolha a sua função.");
     if (!SEL) return mostrarErro("Escolha a data no calendário.");
     var x = porData(SEL);
-    if (x && x.preenchidas.indexOf(func) !== -1 && !confirm('A função "' + func + '" já tem alguém nesta data. Enviar mesmo assim?')) return;
+    if (x && funcaoCompleta(x, func) && !confirm(vagasDe(x, func) > 1 ? 'A função "' + func + '" já está completa nesta data (' + qtdDe(x, func) + ' de ' + vagasDe(x, func) + '). Enviar mesmo assim?' : 'A função "' + func + '" já tem alguém nesta data. Enviar mesmo assim?')) return;
     var btn = document.getElementById("btn-enviar");
     btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Enviando...</span>';
     chamarApi("enviarEscalaFormulario", [{ dept: DEPT || DADOS.dept, k: CHAVE, nome: nome, funcao: func, data: SEL, anexo: ANEXO }]).then(function(r) {
