@@ -232,6 +232,7 @@
           <h2 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-table-list text-amber-500 mr-2"></i>Escala do Mês por Departamento</h2>
           <p class="text-xs text-slate-500 mt-1">Escolha o departamento, o mês e o ano. O quadro reúne todas as escalas do departamento nos cultos do mês.</p>
         </div>
+        <button type="button" onclick="abrirFormularioEquipe(document.getElementById('servico-dept').value)" class="w-full py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold cursor-pointer"><i class="fa-solid fa-clipboard-list mr-1"></i>Enviar formulário para a equipe</button>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div><label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Departamento</label>
             <select id="servico-dept" onchange="renderEscalaServico()" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-white"></select></div>
@@ -5383,7 +5384,7 @@
       var base = local ? location.href.replace(/[?#].*$/, "").replace(/[^\/]*$/, "") : URL_PUBLICA_APP;
       return k ? base + "formulario.html?depto=" + encodeURIComponent(dept) + "&k=" + encodeURIComponent(k) : "";
     }
-    function abrirFormularioEquipe() {
+    function abrirFormularioEquipe(deptPreferido) {
       var m = document.getElementById("modal-form-equipe");
       if (!m) {
         m = document.createElement("div"); m.id = "modal-form-equipe";
@@ -5404,7 +5405,7 @@
           '</div><p id="form-equipe-aviso" class="hidden text-[11px] text-amber-700"></p></div>';
         document.body.appendChild(m);
       }
-      var sel = document.getElementById("form-equipe-dept"), atual = sel.value || meuDeptoReal() || currentRole;
+      var sel = document.getElementById("form-equipe-dept"), atual = (typeof deptPreferido === "string" && deptPreferido) || sel.value || meuDeptoReal() || currentRole;
       sel.innerHTML = LISTA_DEPARTAMENTOS.slice().sort(function(a, b) { return a.localeCompare(b, "pt-BR"); })
         .map(function(d) { return '<option value="' + escCal(d) + '"' + (d === atual ? " selected" : "") + '>' + escCal(d) + '</option>'; }).join("");
       atualizarLinkFormulario();
